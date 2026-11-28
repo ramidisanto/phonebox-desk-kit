@@ -1,0 +1,38 @@
+<style>
+  body { display: flex; align-items: center; gap: 5vw; padding: 0 6vw; box-sizing: border-box; }
+  .title { position: fixed; top: 8vh; left: 6vw; font-size: clamp(11px, 7vh, 15px); font-weight: 700;
+           letter-spacing: .12em; color: #94a3b8; }
+  .moon { font-size: clamp(44px, 40vh, 96px); line-height: 1; margin-top: 8vh; }
+  .info { margin-top: 8vh; }
+  .phase { font-size: clamp(16px, 11vh, 26px); font-weight: 700; color: #ede9fe; }
+  .line { font-size: clamp(13px, 8vh, 19px); color: #a5b4fc; margin-top: 1vh; }
+</style>
+<div class="title">LUNA</div>
+<div class="moon" id="icon"></div>
+<div class="info"><div class="phase" id="phase"></div><div class="line" id="lit"></div><div class="line" id="next"></div></div>
+<script>
+  // Moon phase in Spanish (the built-in moon widget only speaks English). Mean synodic month from a known new moon.
+  var SYNODIC = 29.530588853;
+  var KNOWN_NEW_MOON = Date.UTC(2000, 0, 6, 18, 14);
+  var PHASES = [
+    [1.84566, 'Luna nueva', '🌑'], [5.53699, 'Creciente', '🌒'],
+    [9.22831, 'Cuarto creciente', '🌓'], [12.91963, 'Gibosa creciente', '🌔'],
+    [16.61096, 'Luna llena', '🌕'], [20.30228, 'Gibosa menguante', '🌖'],
+    [23.99361, 'Cuarto menguante', '🌗'], [27.68493, 'Menguante', '🌘'],
+    [SYNODIC + 1, 'Luna nueva', '🌑']
+  ];
+
+  function show() {
+    var days = (Date.now() - KNOWN_NEW_MOON) / 86400000;
+    var age = ((days % SYNODIC) + SYNODIC) % SYNODIC;
+    var lit = Math.round((1 - Math.cos(2 * Math.PI * age / SYNODIC)) / 2 * 100);
+    var phase = PHASES.find(function (p) { return age < p[0]; });
+    var toNew = Math.round(SYNODIC - age);
+    document.getElementById('icon').textContent = phase[2];
+    document.getElementById('phase').textContent = phase[1];
+    document.getElementById('lit').textContent = lit + ' % iluminada';
+    document.getElementById('next').textContent = toNew <= 1 ? 'Luna nueva mañana' : 'Luna nueva en ' + toNew + ' días';
+  }
+  show();
+  setInterval(show, 3600000);
+</script>

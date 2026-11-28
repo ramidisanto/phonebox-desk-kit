@@ -1,0 +1,671 @@
+{
+  "_comment": "phonebox-desk-kit layout. Apply with scripts/tools/apply_layout.py (keeps your tokens, calendars and weather). {REPO} and %VARS% are filled in when it is applied.",
+  "pages": [
+    {
+      "id": "home",
+      "title": "Inicio",
+      "icon": "🏠",
+      "enabled": true,
+      "widgets": [
+        {
+          "id": "clock",
+          "type": "clock",
+          "x": 0,
+          "y": 0,
+          "w": 6,
+          "h": 3,
+          "options": {
+            "status": true,
+            "weather": true
+          }
+        },
+        {
+          "id": "media",
+          "type": "media",
+          "x": 6,
+          "y": 0,
+          "w": 6,
+          "h": 3
+        },
+        {
+          "id": "nextup",
+          "type": "nextup",
+          "x": 0,
+          "y": 3,
+          "w": 4,
+          "h": 3,
+          "options": {
+            "title": "Próximo"
+          }
+        },
+        {
+          "id": "home-mail-cards",
+          "type": "html",
+          "x": 4,
+          "y": 3,
+          "w": 8,
+          "h": 3,
+          "options": {
+            "html": "<style>\n  * { box-sizing: border-box; margin: 0; }\n  body { font-family: system-ui, Roboto, sans-serif; color: #e5e7eb; background: transparent; overflow: hidden; }\n  /* Sizes have a floor in px: on Inicio the widget is short and pure vh made the text tiny. */\n  #list { display: flex; flex-direction: column; gap: clamp(6px, 1.6vh, 10px); height: 100vh; padding: 2px 0;\n          overflow-y: auto; }\n  .card { display: grid; grid-template-columns: 5px minmax(0, 1fr) 6.6em; column-gap: 12px; align-items: center;\n          padding: clamp(7px, 1.6vh, 12px) 12px clamp(7px, 1.6vh, 12px) 0; border-radius: 12px;\n          background: rgba(255,255,255,0.05); font-size: clamp(12px, 3.4vh, 15px);\n          transition: transform .12s, background .12s; }\n  .card:active { transform: scale(0.98); background: rgba(255,255,255,0.12); }\n  .bar { grid-row: 1 / 3; align-self: stretch; border-radius: 0 6px 6px 0; }\n  .sender { font-size: clamp(16px, 4.6vh, 21px); font-weight: 700; white-space: nowrap; overflow: hidden;\n            text-overflow: ellipsis; }\n  .ago { font-size: clamp(12px, 3.6vh, 15px); color: #9ca3af; white-space: nowrap; justify-self: end; }\n  .subject { font-size: clamp(14px, 4.1vh, 18px); color: #cbd5e1; white-space: nowrap; overflow: hidden;\n             text-overflow: ellipsis; }\n  .tag { font-size: clamp(11px, 3.2vh, 14px); font-weight: 700; letter-spacing: .06em; text-transform: uppercase;\n         white-space: nowrap; justify-self: end; }\n  #empty { position: fixed; inset: 0; display: grid; place-items: center; font-size: clamp(16px, 5vh, 22px); color: #9ca3af;\n           text-align: center; }\n  #empty[hidden], #debug[hidden] { display: none; }\n  #debug { position: fixed; left: 0; right: 0; bottom: 0; font-size: 3.4vh; color: #fbbf24;\n           background: rgba(0,0,0,0.75); word-break: break-all; padding: 1vh; }\n</style>\n<div id=\"list\"></div>\n<div id=\"empty\" hidden>Nada importante sin leer</div>\n<div id=\"debug\">cargando...</div>\n<script>\n  window.addEventListener('error', (e) => {\n    const d = document.getElementById('debug');\n    d.hidden = false;\n    d.textContent = 'error: ' + e.message + ' (linea ' + e.lineno + ')';\n  });\n  const KEY = 'mails.resumen';\n  const COLORS = { empresa: '#22c55e', alerta: '#ef4444', acceso: '#f59e0b', oferta: '#60a5fa',\n                   linkedin: '#38bdf8', facu: '#a855f7' };\n  const LABELS = { empresa: 'Empresa', alerta: 'Alerta', acceso: 'Acceso', oferta: 'Oferta',\n                   linkedin: 'LinkedIn', facu: 'Facu' };\n  let items = [];\n\n  // The push payload shape is not documented: accept {key: payload}, {key, ...payload}, (key, payload) or a list.\n  // PhoneBox keeps each pushed value as {data: <payload>, at, expiresAt}.\n  function unwrap(entry) {\n    return entry && entry.data && !entry.items ? entry.data : entry;\n  }\n\n  function findPayload(a, b) {\n    return unwrap(findEntry(a, b));\n  }\n\n  function findEntry(a, b) {\n    if (typeof a === 'string') return a === KEY ? b : null;\n    if (Array.isArray(a)) return a.find(x => x && x.key === KEY) || null;\n    if (a && typeof a === 'object') {\n      if (a[KEY]) return a[KEY];\n      if (a.key === KEY) return a;\n      if (a.push && a.push[KEY]) return a.push[KEY];\n    }\n    return null;\n  }\n\n  function ago(iso) {\n    const minutes = Math.max(0, Math.round((Date.now() - Date.parse(iso)) / 60000));\n    if (!isFinite(minutes)) return '';\n    // ASCII only and no template literals in this file: they break the widget (blank card) once PhoneBox embeds the HTML.\n    if (minutes < 60) return 'hace ' + minutes + ' min';\n    if (minutes < 1440) return 'hace ' + Math.round(minutes / 60) + ' h';\n    return 'hace ' + Math.round(minutes / 1440) + ' d';\n  }\n\n  function el(tag, cls, text) {\n    const node = document.createElement(tag);\n    node.className = cls;\n    if (text !== undefined) node.textContent = text;  // mail text is untrusted: never innerHTML\n    return node;\n  }\n\n  function render() {\n    const list = document.getElementById('list');\n    list.replaceChildren();\n    document.getElementById('empty').hidden = items.length > 0;\n    items.forEach((item, index) => {\n      const color = COLORS[item.category] || '#9ca3af';\n      const card = el('div', 'card');\n      const bar = el('div', 'bar');\n      bar.style.background = color;\n      const tag = el('div', 'tag', LABELS[item.category] || item.value || '');\n      tag.style.color = color;\n      card.append(bar, el('div', 'sender', item.sender || item.label || ''), el('div', 'ago', ago(item.received)),\n                  el('div', 'subject', item.subject || ''), tag);\n      card.addEventListener('click', () => phonebox.run('abrir-mail', index + 1));\n      list.append(card);\n    });\n  }\n\n  function onPush(a, b) {\n    const payload = findPayload(a, b);\n    const debug = document.getElementById('debug');\n    if (!payload) {\n      debug.hidden = items.length > 0;\n      debug.textContent = 'sin datos de ' + KEY + ' | recibido: ' + JSON.stringify(a).slice(0, 300);\n      return;\n    }\n    debug.hidden = true;\n    items = Array.isArray(payload.items) ? payload.items : [];\n    render();\n  }\n\n  phonebox.on('push', onPush);\n  if (phonebox.data) onPush(phonebox.data.push || phonebox.data);\n  setInterval(render, 60000);\n</script>\n",
+            "url": "",
+            "transparent": true
+          }
+        }
+      ]
+    },
+    {
+      "id": "deck",
+      "title": "Atajos",
+      "icon": "🎛️",
+      "enabled": true,
+      "widgets": [
+        {
+          "id": "shortcuts",
+          "type": "shortcuts",
+          "x": 0,
+          "y": 0,
+          "w": 12,
+          "h": 5,
+          "options": {
+            "columns": 4,
+            "ids": [
+              "claude",
+              "lms",
+              "gmail",
+              "browser",
+              "github",
+              "linkedin",
+              "spotify",
+              "terminal",
+              "explorer",
+              "settings",
+              "docker",
+              "postman",
+              "discord",
+              "mic",
+              "snip"
+            ]
+          }
+        },
+        {
+          "id": "mic-onair",
+          "type": "onair",
+          "x": 0,
+          "y": 5,
+          "w": 12,
+          "h": 1,
+          "options": {
+            "source": "push",
+            "key": "mic.muted",
+            "text": "MIC SILENCIADO"
+          }
+        }
+      ]
+    },
+    {
+      "id": "mails",
+      "title": "Mails",
+      "icon": "📬",
+      "enabled": true,
+      "widgets": [
+        {
+          "id": "mails-contador",
+          "type": "push",
+          "x": 7,
+          "y": 0,
+          "w": 5,
+          "h": 3,
+          "options": {
+            "key": "mails.contador",
+            "title": "Por categoría",
+            "style": "list"
+          }
+        },
+        {
+          "id": "inbox",
+          "type": "inbox",
+          "x": 7,
+          "y": 3,
+          "w": 5,
+          "h": 3
+        },
+        {
+          "appearance": {
+            "style": "borderless",
+            "padding": 0
+          },
+          "id": "gmail-btn",
+          "type": "button",
+          "x": 0,
+          "y": 0,
+          "w": 7,
+          "h": 1,
+          "options": {
+            "id": "gmail",
+            "cover": false,
+            "showLabel": true
+          }
+        },
+        {
+          "id": "mails-cards",
+          "type": "html",
+          "x": 0,
+          "y": 1,
+          "w": 7,
+          "h": 5,
+          "options": {
+            "html": "<style>\n  * { box-sizing: border-box; margin: 0; }\n  body { font-family: system-ui, Roboto, sans-serif; color: #e5e7eb; background: transparent; overflow: hidden; }\n  /* Sizes have a floor in px: on Inicio the widget is short and pure vh made the text tiny. */\n  #list { display: flex; flex-direction: column; gap: clamp(6px, 1.6vh, 10px); height: 100vh; padding: 2px 0;\n          overflow-y: auto; }\n  .card { display: grid; grid-template-columns: 5px minmax(0, 1fr) 6.6em; column-gap: 12px; align-items: center;\n          padding: clamp(7px, 1.6vh, 12px) 12px clamp(7px, 1.6vh, 12px) 0; border-radius: 12px;\n          background: rgba(255,255,255,0.05); font-size: clamp(12px, 3.4vh, 15px);\n          transition: transform .12s, background .12s; }\n  .card:active { transform: scale(0.98); background: rgba(255,255,255,0.12); }\n  .bar { grid-row: 1 / 3; align-self: stretch; border-radius: 0 6px 6px 0; }\n  .sender { font-size: clamp(16px, 4.6vh, 21px); font-weight: 700; white-space: nowrap; overflow: hidden;\n            text-overflow: ellipsis; }\n  .ago { font-size: clamp(12px, 3.6vh, 15px); color: #9ca3af; white-space: nowrap; justify-self: end; }\n  .subject { font-size: clamp(14px, 4.1vh, 18px); color: #cbd5e1; white-space: nowrap; overflow: hidden;\n             text-overflow: ellipsis; }\n  .tag { font-size: clamp(11px, 3.2vh, 14px); font-weight: 700; letter-spacing: .06em; text-transform: uppercase;\n         white-space: nowrap; justify-self: end; }\n  #empty { position: fixed; inset: 0; display: grid; place-items: center; font-size: clamp(16px, 5vh, 22px); color: #9ca3af;\n           text-align: center; }\n  #empty[hidden], #debug[hidden] { display: none; }\n  #debug { position: fixed; left: 0; right: 0; bottom: 0; font-size: 3.4vh; color: #fbbf24;\n           background: rgba(0,0,0,0.75); word-break: break-all; padding: 1vh; }\n</style>\n<div id=\"list\"></div>\n<div id=\"empty\" hidden>Nada importante sin leer</div>\n<div id=\"debug\">cargando...</div>\n<script>\n  window.addEventListener('error', (e) => {\n    const d = document.getElementById('debug');\n    d.hidden = false;\n    d.textContent = 'error: ' + e.message + ' (linea ' + e.lineno + ')';\n  });\n  const KEY = 'mails.resumen';\n  const COLORS = { empresa: '#22c55e', alerta: '#ef4444', acceso: '#f59e0b', oferta: '#60a5fa',\n                   linkedin: '#38bdf8', facu: '#a855f7' };\n  const LABELS = { empresa: 'Empresa', alerta: 'Alerta', acceso: 'Acceso', oferta: 'Oferta',\n                   linkedin: 'LinkedIn', facu: 'Facu' };\n  let items = [];\n\n  // The push payload shape is not documented: accept {key: payload}, {key, ...payload}, (key, payload) or a list.\n  // PhoneBox keeps each pushed value as {data: <payload>, at, expiresAt}.\n  function unwrap(entry) {\n    return entry && entry.data && !entry.items ? entry.data : entry;\n  }\n\n  function findPayload(a, b) {\n    return unwrap(findEntry(a, b));\n  }\n\n  function findEntry(a, b) {\n    if (typeof a === 'string') return a === KEY ? b : null;\n    if (Array.isArray(a)) return a.find(x => x && x.key === KEY) || null;\n    if (a && typeof a === 'object') {\n      if (a[KEY]) return a[KEY];\n      if (a.key === KEY) return a;\n      if (a.push && a.push[KEY]) return a.push[KEY];\n    }\n    return null;\n  }\n\n  function ago(iso) {\n    const minutes = Math.max(0, Math.round((Date.now() - Date.parse(iso)) / 60000));\n    if (!isFinite(minutes)) return '';\n    // ASCII only and no template literals in this file: they break the widget (blank card) once PhoneBox embeds the HTML.\n    if (minutes < 60) return 'hace ' + minutes + ' min';\n    if (minutes < 1440) return 'hace ' + Math.round(minutes / 60) + ' h';\n    return 'hace ' + Math.round(minutes / 1440) + ' d';\n  }\n\n  function el(tag, cls, text) {\n    const node = document.createElement(tag);\n    node.className = cls;\n    if (text !== undefined) node.textContent = text;  // mail text is untrusted: never innerHTML\n    return node;\n  }\n\n  function render() {\n    const list = document.getElementById('list');\n    list.replaceChildren();\n    document.getElementById('empty').hidden = items.length > 0;\n    items.forEach((item, index) => {\n      const color = COLORS[item.category] || '#9ca3af';\n      const card = el('div', 'card');\n      const bar = el('div', 'bar');\n      bar.style.background = color;\n      const tag = el('div', 'tag', LABELS[item.category] || item.value || '');\n      tag.style.color = color;\n      card.append(bar, el('div', 'sender', item.sender || item.label || ''), el('div', 'ago', ago(item.received)),\n                  el('div', 'subject', item.subject || ''), tag);\n      card.addEventListener('click', () => phonebox.run('abrir-mail', index + 1));\n      list.append(card);\n    });\n  }\n\n  function onPush(a, b) {\n    const payload = findPayload(a, b);\n    const debug = document.getElementById('debug');\n    if (!payload) {\n      debug.hidden = items.length > 0;\n      debug.textContent = 'sin datos de ' + KEY + ' | recibido: ' + JSON.stringify(a).slice(0, 300);\n      return;\n    }\n    debug.hidden = true;\n    items = Array.isArray(payload.items) ? payload.items : [];\n    render();\n  }\n\n  phonebox.on('push', onPush);\n  if (phonebox.data) onPush(phonebox.data.push || phonebox.data);\n  setInterval(render, 60000);\n</script>\n",
+            "url": "",
+            "transparent": false
+          }
+        }
+      ]
+    },
+    {
+      "id": "facu",
+      "title": "Facu",
+      "icon": "🎓",
+      "enabled": true,
+      "widgets": [
+        {
+          "id": "agenda",
+          "type": "agenda",
+          "x": 0,
+          "y": 0,
+          "w": 4,
+          "h": 6,
+          "options": {
+            "title": "Agenda",
+            "days": 14
+          }
+        },
+        {
+          "id": "nextup",
+          "type": "nextup",
+          "x": 4,
+          "y": 0,
+          "w": 4,
+          "h": 6,
+          "options": {
+            "title": "Próximo"
+          }
+        },
+        {
+          "id": "checklist",
+          "type": "checklist",
+          "x": 8,
+          "y": 0,
+          "w": 4,
+          "h": 4,
+          "options": {
+            "title": "Hoy",
+            "items": [],
+            "daily": true
+          }
+        },
+        {
+          "id": "lms-btn",
+          "type": "button",
+          "x": 8,
+          "y": 4,
+          "w": 4,
+          "h": 2,
+          "options": {
+            "id": "lms",
+            "cover": false,
+            "showLabel": true
+          }
+        }
+      ]
+    },
+    {
+      "id": "music",
+      "title": "Música",
+      "icon": "🎵",
+      "enabled": true,
+      "widgets": [
+        {
+          "id": "music-media",
+          "type": "media",
+          "x": 0,
+          "y": 0,
+          "w": 5,
+          "h": 6
+        },
+        {
+          "id": "music-lyrics",
+          "type": "lyrics",
+          "x": 5,
+          "y": 0,
+          "w": 7,
+          "h": 4,
+          "options": {
+            "lookup": true
+          }
+        },
+        {
+          "id": "music-spectrum",
+          "type": "spectrum",
+          "x": 5,
+          "y": 4,
+          "w": 5,
+          "h": 2
+        },
+        {
+          "id": "music-volume",
+          "type": "volume",
+          "x": 10,
+          "y": 4,
+          "w": 2,
+          "h": 2
+        }
+      ]
+    },
+    {
+      "id": "dev",
+      "title": "Dev",
+      "icon": "💻",
+      "enabled": true,
+      "widgets": [
+        {
+          "id": "sessions",
+          "type": "sessions",
+          "x": 0,
+          "y": 0,
+          "w": 5,
+          "h": 4
+        },
+        {
+          "id": "quotaring",
+          "type": "quotaring",
+          "x": 0,
+          "y": 4,
+          "w": 2,
+          "h": 2,
+          "options": {
+            "provider": "claude",
+            "limit": "0"
+          }
+        },
+        {
+          "id": "cpu",
+          "type": "stat",
+          "x": 2,
+          "y": 4,
+          "w": 3,
+          "h": 2,
+          "options": {
+            "metric": "cpu"
+          }
+        },
+        {
+          "id": "github",
+          "type": "github",
+          "x": 5,
+          "y": 0,
+          "w": 3,
+          "h": 6
+        },
+        {
+          "id": "trackpad",
+          "type": "trackpad",
+          "x": 8,
+          "y": 0,
+          "w": 4,
+          "h": 4,
+          "options": {
+            "control": true
+          }
+        },
+        {
+          "id": "dictate",
+          "type": "dictate",
+          "x": 8,
+          "y": 4,
+          "w": 4,
+          "h": 2,
+          "options": {
+            "control": true
+          }
+        }
+      ]
+    },
+    {
+      "id": "system",
+      "title": "PC",
+      "icon": "🖥️",
+      "enabled": true,
+      "widgets": [
+        {
+          "id": "pc-cpu",
+          "type": "gauge",
+          "x": 0,
+          "y": 0,
+          "w": 2,
+          "h": 2,
+          "options": {
+            "metric": "cpu"
+          }
+        },
+        {
+          "id": "pc-gpu",
+          "type": "gauge",
+          "x": 2,
+          "y": 0,
+          "w": 2,
+          "h": 2,
+          "options": {
+            "metric": "gpu"
+          }
+        },
+        {
+          "id": "pc-ram",
+          "type": "gauge",
+          "x": 4,
+          "y": 0,
+          "w": 2,
+          "h": 2,
+          "options": {
+            "metric": "ram"
+          }
+        },
+        {
+          "id": "pc-meters",
+          "type": "meters",
+          "x": 0,
+          "y": 2,
+          "w": 6,
+          "h": 2
+        },
+        {
+          "id": "pc-chart",
+          "type": "chart",
+          "x": 0,
+          "y": 4,
+          "w": 6,
+          "h": 2,
+          "options": {
+            "metrics": [
+              "cpu",
+              "gpu",
+              "ram"
+            ]
+          }
+        },
+        {
+          "id": "pc-procs",
+          "type": "processes",
+          "x": 6,
+          "y": 0,
+          "w": 6,
+          "h": 6,
+          "options": {
+            "allowKill": true
+          }
+        }
+      ]
+    },
+    {
+      "id": "noche",
+      "title": "Noche",
+      "icon": "🌙",
+      "enabled": true,
+      "widgets": [
+        {
+          "id": "reloj-palabras",
+          "type": "html",
+          "x": 0,
+          "y": 0,
+          "w": 8,
+          "h": 4,
+          "options": {
+            "html": "<style>\n  body { display: grid; place-items: center; text-align: center; }\n  /* Midnight theme: lavender tones that match the violet accent (#a78bfa). */\n  .words { font-size: 15vh; font-weight: 300; line-height: 1.12; color: #a5b4fc; }\n  .hour { font-weight: 700; color: #ede9fe; }\n  .date { margin-top: 4vh; font-size: 6vh; color: #818cf8; }\n</style>\n<div>\n  <div class=\"words\"><div id=\"lead\"></div><div class=\"hour\" id=\"hour\"></div><div id=\"rest\"></div></div>\n  <div class=\"date\" id=\"date\"></div>\n</div>\n<script>\n  // The time in words, in Spanish, to the nearest five minutes. ASCII only in this file (PhoneBox Custom HTML).\n  var HOURS = ['doce', 'una', 'dos', 'tres', 'cuatro', 'cinco', 'seis', 'siete', 'ocho', 'nueve', 'diez', 'once'];\n  var PAST = ['en punto', 'y cinco', 'y diez', 'y cuarto', 'y veinte', 'y veinticinco', 'y media'];\n  var TO = ['menos veinticinco', 'menos veinte', 'menos cuarto', 'menos diez', 'menos cinco'];\n\n  function show() {\n    var now = new Date();\n    var steps = Math.round(now.getMinutes() / 5);          // 0..12\n    var hour = now.getHours() + (steps > 6 ? 1 : 0);\n    var h12 = hour % 12;\n    document.getElementById('lead').textContent = h12 === 1 ? 'Es la' : 'Son las';\n    document.getElementById('hour').textContent = HOURS[h12];\n    document.getElementById('rest').textContent = steps === 12 ? 'en punto' : steps > 6 ? TO[steps - 7] : PAST[steps];\n    var date = now.toLocaleDateString('es-AR', { weekday: 'long', day: 'numeric', month: 'long' });\n    document.getElementById('date').textContent = date.charAt(0).toUpperCase() + date.slice(1);\n  }\n  show();\n  setInterval(show, 20000);\n</script>\n",
+            "url": "",
+            "transparent": true
+          }
+        },
+        {
+          "id": "luna",
+          "type": "html",
+          "x": 8,
+          "y": 0,
+          "w": 4,
+          "h": 2,
+          "options": {
+            "html": "<style>\n  body { display: flex; align-items: center; gap: 5vw; padding: 0 6vw; box-sizing: border-box; }\n  .title { position: fixed; top: 8vh; left: 6vw; font-size: clamp(11px, 7vh, 15px); font-weight: 700;\n           letter-spacing: .12em; color: #94a3b8; }\n  .moon { font-size: clamp(44px, 40vh, 96px); line-height: 1; margin-top: 8vh; }\n  .info { margin-top: 8vh; }\n  .phase { font-size: clamp(16px, 11vh, 26px); font-weight: 700; color: #ede9fe; }\n  .line { font-size: clamp(13px, 8vh, 19px); color: #a5b4fc; margin-top: 1vh; }\n</style>\n<div class=\"title\">LUNA</div>\n<div class=\"moon\" id=\"icon\"></div>\n<div class=\"info\"><div class=\"phase\" id=\"phase\"></div><div class=\"line\" id=\"lit\"></div><div class=\"line\" id=\"next\"></div></div>\n<script>\n  // Moon phase in Spanish (the built-in moon widget only speaks English). Mean synodic month from a known new moon.\n  var SYNODIC = 29.530588853;\n  var KNOWN_NEW_MOON = Date.UTC(2000, 0, 6, 18, 14);\n  var PHASES = [\n    [1.84566, 'Luna nueva', '🌑'], [5.53699, 'Creciente', '🌒'],\n    [9.22831, 'Cuarto creciente', '🌓'], [12.91963, 'Gibosa creciente', '🌔'],\n    [16.61096, 'Luna llena', '🌕'], [20.30228, 'Gibosa menguante', '🌖'],\n    [23.99361, 'Cuarto menguante', '🌗'], [27.68493, 'Menguante', '🌘'],\n    [SYNODIC + 1, 'Luna nueva', '🌑']\n  ];\n\n  function show() {\n    var days = (Date.now() - KNOWN_NEW_MOON) / 86400000;\n    var age = ((days % SYNODIC) + SYNODIC) % SYNODIC;\n    var lit = Math.round((1 - Math.cos(2 * Math.PI * age / SYNODIC)) / 2 * 100);\n    var phase = PHASES.find(function (p) { return age < p[0]; });\n    var toNew = Math.round(SYNODIC - age);\n    document.getElementById('icon').textContent = phase[2];\n    document.getElementById('phase').textContent = phase[1];\n    document.getElementById('lit').textContent = lit + ' % iluminada';\n    document.getElementById('next').textContent = toNew <= 1 ? 'Luna nueva mañana' : 'Luna nueva en ' + toNew + ' días';\n  }\n  show();\n  setInterval(show, 3600000);\n</script>\n",
+            "url": "",
+            "transparent": false
+          }
+        },
+        {
+          "id": "chargecare",
+          "type": "chargecare",
+          "x": 8,
+          "y": 2,
+          "w": 4,
+          "h": 2
+        },
+        {
+          "id": "forecast",
+          "type": "forecast",
+          "x": 0,
+          "y": 4,
+          "w": 12,
+          "h": 2,
+          "options": {
+            "mode": "daily"
+          }
+        }
+      ]
+    }
+  ],
+  "shortcuts": [
+    {
+      "id": "claude",
+      "label": "Claude",
+      "icon": "✳️",
+      "color": "#d97757",
+      "cmd": "%LOCALAPPDATA%\\AnthropicClaude\\claude.exe",
+      "toggle": false
+    },
+    {
+      "id": "lms",
+      "label": "Campus",
+      "icon": "🎓",
+      "color": "#f97316",
+      "cmd": "https://YOUR-LMS/my/",
+      "toggle": false
+    },
+    {
+      "id": "gmail",
+      "label": "Gmail",
+      "icon": "✉️",
+      "color": "#ea4335",
+      "cmd": "https://mail.google.com/mail/u/0/#inbox",
+      "toggle": false
+    },
+    {
+      "id": "browser",
+      "label": "Google",
+      "icon": "🔎",
+      "color": "#0ea5e9",
+      "cmd": "https://www.google.com/",
+      "toggle": false
+    },
+    {
+      "id": "github",
+      "label": "GitHub",
+      "icon": "🐙",
+      "color": "#6e5494",
+      "cmd": "https://github.com/",
+      "toggle": false
+    },
+    {
+      "id": "linkedin",
+      "label": "LinkedIn",
+      "icon": "💼",
+      "color": "#0a66c2",
+      "cmd": "https://www.linkedin.com/feed/",
+      "toggle": false
+    },
+    {
+      "id": "spotify",
+      "label": "Spotify",
+      "icon": "🎧",
+      "color": "#1db954",
+      "cmd": "%APPDATA%\\Spotify\\Spotify.exe",
+      "toggle": false
+    },
+    {
+      "id": "vscode",
+      "label": "VS Code",
+      "icon": "📝",
+      "color": "#2f80ed",
+      "cmd": "shell:AppsFolder\\Microsoft.VisualStudioCode",
+      "toggle": false
+    },
+    {
+      "id": "terminal",
+      "label": "Terminal",
+      "icon": "⌨️",
+      "color": "#4b5563",
+      "cmd": "wt.exe",
+      "toggle": false
+    },
+    {
+      "id": "explorer",
+      "label": "Files",
+      "icon": "📁",
+      "color": "#e5b84b",
+      "cmd": "explorer.exe",
+      "toggle": false
+    },
+    {
+      "id": "settings",
+      "label": "Settings",
+      "icon": "⚙️",
+      "color": "#94a3b8",
+      "cmd": "ms-settings:",
+      "toggle": false
+    },
+    {
+      "id": "docker",
+      "label": "Docker",
+      "icon": "🐳",
+      "color": "#1d63ed",
+      "cmd": "C:\\Program Files\\Docker\\Docker\\Docker Desktop.exe",
+      "toggle": false
+    },
+    {
+      "id": "postman",
+      "label": "Postman",
+      "icon": "📮",
+      "color": "#ff6c37",
+      "cmd": "%LOCALAPPDATA%\\Postman\\Postman.exe",
+      "toggle": false
+    },
+    {
+      "id": "discord",
+      "label": "Discord",
+      "icon": "🎮",
+      "color": "#5865f2",
+      "cmd": "%LOCALAPPDATA%\\Discord\\Update.exe",
+      "toggle": false,
+      "args": "--processStart Discord.exe"
+    },
+    {
+      "id": "mic",
+      "label": "Mic",
+      "icon": "🎙️",
+      "color": "#e11d48",
+      "cmd": "%WINDIR%\\System32\\wscript.exe",
+      "toggle": false,
+      "args": "{REPO}\\scripts\\audio\\toggle-mic.vbs"
+    },
+    {
+      "id": "snip",
+      "label": "Snip",
+      "icon": "✂️",
+      "color": "#14b8a6",
+      "cmd": "ms-screenclip:",
+      "toggle": false
+    },
+    {
+      "id": "abrir-mail",
+      "label": "Abrir mail",
+      "icon": "📨",
+      "color": "#ea4335",
+      "cmd": "{REPO}\\scripts\\mails\\.venv\\Scripts\\pythonw.exe",
+      "toggle": false,
+      "value": {
+        "min": 1,
+        "max": 15,
+        "step": 1
+      },
+      "args": "{REPO}\\scripts\\mails\\open_mail.py {value}"
+    }
+  ],
+  "rules": [
+    {
+      "id": "vs-code-dev",
+      "name": "VS Code → Dev",
+      "enabled": true,
+      "when": "app-in-front",
+      "match": "Code",
+      "then": "goto",
+      "page": "dev",
+      "level": "info",
+      "whileActive": true,
+      "priority": 5,
+      "forSec": 0,
+      "cooldownMin": 0
+    },
+    {
+      "id": "parcial-o-entrega-facu",
+      "name": "Parcial o entrega → Facu",
+      "enabled": true,
+      "when": "calendar-event",
+      "match": "Parcial|Entrega",
+      "then": "goto",
+      "page": "facu",
+      "level": "info",
+      "whileActive": true,
+      "priority": 5,
+      "forSec": 0,
+      "cooldownMin": 0
+    },
+    {
+      "id": "claude-pide-permiso-dev",
+      "name": "Claude pide permiso → Dev",
+      "enabled": true,
+      "when": "session-waiting",
+      "then": "goto",
+      "page": "dev",
+      "level": "info",
+      "whileActive": true,
+      "priority": 5,
+      "forSec": 0,
+      "cooldownMin": 0
+    }
+  ],
+  "night": {
+    "enabled": true,
+    "start": "00:30",
+    "end": "07:30",
+    "brightness": 0.02
+  },
+  "display": {
+    "theme": "midnight",
+    "accent": "#a78bfa",
+    "appearance": {
+      "style": "seamless",
+      "font": "sans",
+      "fontScale": 110,
+      "radius": 24,
+      "gap": 12,
+      "padding": 16
+    },
+    "idleReturnSec": 300,
+    "touchGraceSec": 60
+  }
+}

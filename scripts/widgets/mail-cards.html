@@ -1,0 +1,113 @@
+<style>
+  * { box-sizing: border-box; margin: 0; }
+  body { font-family: system-ui, Roboto, sans-serif; color: #e5e7eb; background: transparent; overflow: hidden; }
+  /* Sizes have a floor in px: on Inicio the widget is short and pure vh made the text tiny. */
+  #list { display: flex; flex-direction: column; gap: clamp(6px, 1.6vh, 10px); height: 100vh; padding: 2px 0;
+          overflow-y: auto; }
+  .card { display: grid; grid-template-columns: 5px minmax(0, 1fr) 6.6em; column-gap: 12px; align-items: center;
+          padding: clamp(7px, 1.6vh, 12px) 12px clamp(7px, 1.6vh, 12px) 0; border-radius: 12px;
+          background: rgba(255,255,255,0.05); font-size: clamp(12px, 3.4vh, 15px);
+          transition: transform .12s, background .12s; }
+  .card:active { transform: scale(0.98); background: rgba(255,255,255,0.12); }
+  .bar { grid-row: 1 / 3; align-self: stretch; border-radius: 0 6px 6px 0; }
+  .sender { font-size: clamp(16px, 4.6vh, 21px); font-weight: 700; white-space: nowrap; overflow: hidden;
+            text-overflow: ellipsis; }
+  .ago { font-size: clamp(12px, 3.6vh, 15px); color: #9ca3af; white-space: nowrap; justify-self: end; }
+  .subject { font-size: clamp(14px, 4.1vh, 18px); color: #cbd5e1; white-space: nowrap; overflow: hidden;
+             text-overflow: ellipsis; }
+  .tag { font-size: clamp(11px, 3.2vh, 14px); font-weight: 700; letter-spacing: .06em; text-transform: uppercase;
+         white-space: nowrap; justify-self: end; }
+  #empty { position: fixed; inset: 0; display: grid; place-items: center; font-size: clamp(16px, 5vh, 22px); color: #9ca3af;
+           text-align: center; }
+  #empty[hidden], #debug[hidden] { display: none; }
+  #debug { position: fixed; left: 0; right: 0; bottom: 0; font-size: 3.4vh; color: #fbbf24;
+           background: rgba(0,0,0,0.75); word-break: break-all; padding: 1vh; }
+</style>
+<div id="list"></div>
+<div id="empty" hidden>Nada importante sin leer</div>
+<div id="debug">cargando...</div>
+<script>
+  window.addEventListener('error', (e) => {
+    const d = document.getElementById('debug');
+    d.hidden = false;
+    d.textContent = 'error: ' + e.message + ' (linea ' + e.lineno + ')';
+  });
+  const KEY = 'mails.resumen';
+  const COLORS = { empresa: '#22c55e', alerta: '#ef4444', acceso: '#f59e0b', oferta: '#60a5fa',
+                   linkedin: '#38bdf8', facu: '#a855f7' };
+  const LABELS = { empresa: 'Empresa', alerta: 'Alerta', acceso: 'Acceso', oferta: 'Oferta',
+                   linkedin: 'LinkedIn', facu: 'Facu' };
+  let items = [];
+
+  // The push payload shape is not documented: accept {key: payload}, {key, ...payload}, (key, payload) or a list.
+  // PhoneBox keeps each pushed value as {data: <payload>, at, expiresAt}.
+  function unwrap(entry) {
+    return entry && entry.data && !entry.items ? entry.data : entry;
+  }
+
+  function findPayload(a, b) {
+    return unwrap(findEntry(a, b));
+  }
+
+  function findEntry(a, b) {
+    if (typeof a === 'string') return a === KEY ? b : null;
+    if (Array.isArray(a)) return a.find(x => x && x.key === KEY) || null;
+    if (a && typeof a === 'object') {
+      if (a[KEY]) return a[KEY];
+      if (a.key === KEY) return a;
+      if (a.push && a.push[KEY]) return a.push[KEY];
+    }
+    return null;
+  }
+
+  function ago(iso) {
+    const minutes = Math.max(0, Math.round((Date.now() - Date.parse(iso)) / 60000));
+    if (!isFinite(minutes)) return '';
+    // ASCII only and no template literals in this file: they break the widget (blank card) once PhoneBox embeds the HTML.
+    if (minutes < 60) return 'hace ' + minutes + ' min';
+    if (minutes < 1440) return 'hace ' + Math.round(minutes / 60) + ' h';
+    return 'hace ' + Math.round(minutes / 1440) + ' d';
+  }
+
+  function el(tag, cls, text) {
+    const node = document.createElement(tag);
+    node.className = cls;
+    if (text !== undefined) node.textContent = text;  // mail text is untrusted: never innerHTML
+    return node;
+  }
+
+  function render() {
+    const list = document.getElementById('list');
+    list.replaceChildren();
+    document.getElementById('empty').hidden = items.length > 0;
+    items.forEach((item, index) => {
+      const color = COLORS[item.category] || '#9ca3af';
+      const card = el('div', 'card');
+      const bar = el('div', 'bar');
+      bar.style.background = color;
+      const tag = el('div', 'tag', LABELS[item.category] || item.value || '');
+      tag.style.color = color;
+      card.append(bar, el('div', 'sender', item.sender || item.label || ''), el('div', 'ago', ago(item.received)),
+                  el('div', 'subject', item.subject || ''), tag);
+      card.addEventListener('click', () => phonebox.run('abrir-mail', index + 1));
+      list.append(card);
+    });
+  }
+
+  function onPush(a, b) {
+    const payload = findPayload(a, b);
+    const debug = document.getElementById('debug');
+    if (!payload) {
+      debug.hidden = items.length > 0;
+      debug.textContent = 'sin datos de ' + KEY + ' | recibido: ' + JSON.stringify(a).slice(0, 300);
+      return;
+    }
+    debug.hidden = true;
+    items = Array.isArray(payload.items) ? payload.items : [];
+    render();
+  }
+
+  phonebox.on('push', onPush);
+  if (phonebox.data) onPush(phonebox.data.push || phonebox.data);
+  setInterval(render, 60000);
+</script>

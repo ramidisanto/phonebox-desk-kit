@@ -1,0 +1,31 @@
+<style>
+  body { display: grid; place-items: center; text-align: center; }
+  /* Midnight theme: lavender tones that match the violet accent (#a78bfa). */
+  .words { font-size: 15vh; font-weight: 300; line-height: 1.12; color: #a5b4fc; }
+  .hour { font-weight: 700; color: #ede9fe; }
+  .date { margin-top: 4vh; font-size: 6vh; color: #818cf8; }
+</style>
+<div>
+  <div class="words"><div id="lead"></div><div class="hour" id="hour"></div><div id="rest"></div></div>
+  <div class="date" id="date"></div>
+</div>
+<script>
+  // The time in words, in Spanish, to the nearest five minutes. ASCII only in this file (PhoneBox Custom HTML).
+  var HOURS = ['doce', 'una', 'dos', 'tres', 'cuatro', 'cinco', 'seis', 'siete', 'ocho', 'nueve', 'diez', 'once'];
+  var PAST = ['en punto', 'y cinco', 'y diez', 'y cuarto', 'y veinte', 'y veinticinco', 'y media'];
+  var TO = ['menos veinticinco', 'menos veinte', 'menos cuarto', 'menos diez', 'menos cinco'];
+
+  function show() {
+    var now = new Date();
+    var steps = Math.round(now.getMinutes() / 5);          // 0..12
+    var hour = now.getHours() + (steps > 6 ? 1 : 0);
+    var h12 = hour % 12;
+    document.getElementById('lead').textContent = h12 === 1 ? 'Es la' : 'Son las';
+    document.getElementById('hour').textContent = HOURS[h12];
+    document.getElementById('rest').textContent = steps === 12 ? 'en punto' : steps > 6 ? TO[steps - 7] : PAST[steps];
+    var date = now.toLocaleDateString('es-AR', { weekday: 'long', day: 'numeric', month: 'long' });
+    document.getElementById('date').textContent = date.charAt(0).toUpperCase() + date.slice(1);
+  }
+  show();
+  setInterval(show, 20000);
+</script>
