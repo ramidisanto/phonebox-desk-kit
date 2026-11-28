@@ -4,7 +4,7 @@ from mails.panel import build_contador, build_notifications, build_resumen, disp
 from mails.state import StoredMail
 
 
-def entry(category, sender="Globant <rrhh@globant.com>", subject="Entrevista", company=None, service=None):
+def entry(category, sender="Globant <rrhh@globant.example>", subject="Entrevista", company=None, service=None):
     return StoredMail(category, company, service, sender, subject, "2026-11-27T20:00:00+00:00")
 
 
@@ -23,7 +23,7 @@ def test_access_mail_never_shows_subject_with_code():
 
 
 def test_access_mail_without_service_uses_sender_name():
-    item = entry("acceso", sender="Banco <alertas@banco.com>", subject="Clave 9999")
+    item = entry("acceso", sender="Banco <alertas@banco.example>", subject="Clave 9999")
     assert display_text(item) == "Llegó un acceso de Banco"
 
 
@@ -81,7 +81,7 @@ def test_access_mail_hides_sender_name_that_carries_a_code():
 
 def test_resumen_items_carry_sender_subject_category_and_arrival_for_the_cards():
     # Arrange
-    item = StoredMail("empresa", "Globant", None, "Globant <rrhh@globant.com>", "Entrevista",
+    item = StoredMail("empresa", "Globant", None, "Globant <rrhh@globant.example>", "Entrevista",
                       "2026-11-27T20:00:00+00:00", received_at="2026-11-27T19:00:00+00:00")
     # Act
     payload = build_resumen({"a": item}, unread_ids={"a"})

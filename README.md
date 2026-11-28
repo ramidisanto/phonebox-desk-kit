@@ -71,7 +71,7 @@ docs/debloat.md             leaving the phone only as a panel (reversible) + kio
    cd phonebox-desk-kit
    py -m venv scripts\mails\.venv
    scripts\mails\.venv\Scripts\python -m pip install -r scripts\mails\requirements.txt
-   scripts\mails\.venv\Scripts\python -m pytest        # 70 tests
+   scripts\mails\.venv\Scripts\python -m pytest        # 72 tests
    ```
 3. **Apply the layout** (dry run first: it lists the pages, shortcuts and anything you still have to fill in)
    ```powershell

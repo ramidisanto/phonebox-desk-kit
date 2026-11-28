@@ -9,7 +9,7 @@ import mails.classify as classify_module
 from mails.classify import ClassificationError, build_prompt, classify, parse_result
 from mails.models import Classification, Mail
 
-MAIL = Mail(id="m1", sender="rrhh@globant.com", subject="Entrevista", snippet="Te escribimos por tu postulación", unread=True)
+MAIL = Mail(id="m1", sender="rrhh@globant.example", subject="Entrevista", snippet="Te escribimos por tu postulación", unread=True)
 
 
 def result_json(*items):
@@ -18,7 +18,7 @@ def result_json(*items):
 
 def test_build_prompt_includes_sender_subject_and_snippet():
     prompt = build_prompt([MAIL], ["Globant"])
-    assert "rrhh@globant.com" in prompt
+    assert "rrhh@globant.example" in prompt
     assert "Entrevista" in prompt
     assert "Te escribimos por tu postulación" in prompt
     assert "Globant" in prompt
@@ -78,7 +78,7 @@ def test_classify_sends_prompt_and_schema_to_runner():
     result = classify([MAIL], ["Globant"], runner)
 
     assert result == {"m1": Classification("empresa", "Globant", None)}
-    assert "rrhh@globant.com" in calls[0][0]
+    assert "rrhh@globant.example" in calls[0][0]
     assert calls[0][1]["properties"]["results"]["items"]["properties"]["category"]["enum"] == [
         "empresa", "oferta", "alerta", "acceso", "linkedin", "facu", "ruido",
     ]

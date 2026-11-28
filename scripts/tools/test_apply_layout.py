@@ -1,6 +1,6 @@
 from pathlib import Path
 
-from apply_layout import merge_layout, resolve_placeholders, unresolved_placeholders
+from apply_layout import layout_problems, merge_layout, resolve_placeholders, unresolved_placeholders
 
 LAYOUT = {
     "pages": [{"id": "home", "title": "Inicio", "widgets": []}],
@@ -55,3 +55,15 @@ def test_resolve_placeholders_fills_repo_and_environment_paths():
 def test_unresolved_placeholders_lists_values_the_user_still_has_to_fill_in():
     layout = {"shortcuts": [{"id": "lms", "cmd": "https://YOUR-LMS/my/"}, {"id": "ok", "cmd": "calc.exe"}]}
     assert unresolved_placeholders(layout) == ["shortcuts[0].cmd = https://YOUR-LMS/my/"]
+
+def test_layout_problems_flags_a_result_without_pages():
+    # Arrange
+    merged = merge_layout({"display": {}}, {"pages": []})
+    # Act
+    problems = layout_problems(merged)
+    # Assert
+    assert problems == ["the result has no pages"]
+
+
+def test_layout_problems_accepts_a_normal_result():
+    assert layout_problems(merge_layout({"display": {}}, LAYOUT)) == []

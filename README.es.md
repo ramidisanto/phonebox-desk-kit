@@ -71,7 +71,7 @@ docs/debloat.md                 dejar el celular solo como panel (reversible) + 
    cd phonebox-desk-kit
    py -m venv scripts\mails\.venv
    scripts\mails\.venv\Scripts\python -m pip install -r scripts\mails\requirements.txt
-   scripts\mails\.venv\Scripts\python -m pytest        # 70 tests
+   scripts\mails\.venv\Scripts\python -m pytest        # 72 tests
    ```
 3. **Aplicá el diseño** (primero en modo prueba: lista páginas, atajos y lo que te falta completar)
    ```powershell

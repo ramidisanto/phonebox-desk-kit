@@ -5,11 +5,11 @@ from mails.models import Classification, Mail
 from mails.state import StoredMail, backfill_received, load_state, merge, new_mails, prune, save_state
 
 NOW = datetime(2026, 11, 27, 20, 0, tzinfo=timezone.utc)
-MAIL = Mail("m1", "rrhh@globant.com", "Entrevista", "snippet text", True)
+MAIL = Mail("m1", "rrhh@globant.example", "Entrevista", "snippet text", True)
 
 
 def stored(seen_at: datetime = NOW) -> StoredMail:
-    return StoredMail("empresa", "Globant", None, "rrhh@globant.com", "Entrevista", seen_at.isoformat())
+    return StoredMail("empresa", "Globant", None, "rrhh@globant.example", "Entrevista", seen_at.isoformat())
 
 
 def test_load_state_returns_empty_when_file_missing(tmp_path):
@@ -61,7 +61,7 @@ def test_merge_does_not_store_subject_of_access_mails():
 
 def test_merge_stores_when_the_mail_arrived():
     # Arrange
-    mail = Mail("r", "rrhh@globant.com", "Entrevista", "", True, received_at="2026-11-27T22:00:00+00:00")
+    mail = Mail("r", "rrhh@globant.example", "Entrevista", "", True, received_at="2026-11-27T22:00:00+00:00")
     # Act
     result = merge({}, [mail], {"r": Classification("empresa", "Globant")}, NOW)
     # Assert
@@ -82,7 +82,7 @@ def test_load_state_reads_entries_saved_before_received_at_existed(tmp_path):
 def test_backfill_received_fills_arrival_for_entries_saved_without_it():
     # Arrange
     state = {"a": stored(), "b": stored()}
-    fetched = [Mail("a", "rrhh@globant.com", "Entrevista", "", True, received_at="2026-11-27T22:00:00+00:00")]
+    fetched = [Mail("a", "rrhh@globant.example", "Entrevista", "", True, received_at="2026-11-27T22:00:00+00:00")]
     # Act
     result = backfill_received(state, fetched)
     # Assert
@@ -91,7 +91,7 @@ def test_backfill_received_fills_arrival_for_entries_saved_without_it():
 
 def test_merge_treats_a_mail_whose_subject_carries_a_code_as_access():
     # Arrange: the classifier got it wrong
-    mail = Mail("c", "Banco <no-reply@banco.com>", "Tu código de verificación es 483920", "", True)
+    mail = Mail("c", "Banco <no-reply@banco.example>", "Tu código de verificación es 483920", "", True)
     # Act
     result = merge({}, [mail], {"c": Classification("empresa", "Banco")}, NOW)
     # Assert

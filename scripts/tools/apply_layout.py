@@ -72,6 +72,14 @@ def unresolved_placeholders(layout: dict) -> list[str]:
     return found
 
 
+def layout_problems(merged: dict) -> list[str]:
+    """Reasons not to apply a merged config (checked before any backup or change)."""
+    pages = merged.get("pages")
+    if not isinstance(pages, list) or not pages:
+        return ["the result has no pages"]
+    return []
+
+
 def put_settings(config: dict) -> bool:
     body = json.dumps(config, ensure_ascii=True, indent=2).encode("utf-8")
     request = urllib.request.Request(SETTINGS_URL, data=body, method="PUT",
@@ -104,9 +112,13 @@ def main() -> int:
     layout = resolve_placeholders(json.loads(LAYOUT_FILE.read_text(encoding="utf-8")), REPO, dict(os.environ))
     config = json.loads(args.config.read_text(encoding="utf-8"))
     merged = merge_layout(config, layout)
+    problems = layout_problems(merged)
+    if problems:
+        print("Not applied:", "; ".join(problems), file=sys.stderr)
+        return 1
     pending = unresolved_placeholders(merged)
-    print("Pages:", ", ".join(p.get("title", p["id"]) for p in merged["pages"]))
-    print("Shortcuts:", ", ".join(s.get("label", s["id"]) for s in merged["shortcuts"]))
+    print("Pages:", ", ".join(p.get("title", p.get("id", "?")) for p in merged["pages"]))
+    print("Shortcuts:", ", ".join(s.get("label", s.get("id", "?")) for s in merged.get("shortcuts", [])))
     for item in pending:
         print("  still to fill in:", item)
     if args.dry_run:

@@ -30,7 +30,7 @@ def test_match_company_finds_name_in_subject():
 
 def test_match_company_finds_sender_domain():
     apps = [Application("Globant", "Dev", "applied")]
-    assert match_company("Recruiting <rrhh@globant.com>", "Next steps", apps) == apps[0]
+    assert match_company("Recruiting <rrhh@globant.example>", "Next steps", apps) == apps[0]
 
 
 def test_match_company_ignores_partial_words():
@@ -46,9 +46,9 @@ def test_match_company_is_case_and_accent_insensitive():
 def test_build_suggestions_only_for_company_replies_found_in_tracker():
     apps = [Application("Globant", "Backend Dev", "applied")]
     mails = [
-        Mail("a", "rrhh@globant.com", "Entrevista", "", True),
+        Mail("a", "rrhh@globant.example", "Entrevista", "", True),
         Mail("b", "jobs@otra.com", "Entrevista", "", True),
-        Mail("c", "alerts@globant.com", "Newsletter", "", True),
+        Mail("c", "alerts@globant.example", "Newsletter", "", True),
     ]
     classified = {"a": Classification("empresa", "Globant"), "b": Classification("empresa", "Otra"),
                   "c": Classification("ruido")}
