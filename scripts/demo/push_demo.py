@@ -12,7 +12,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "mails"))
 
-from mails.panel import PANEL_URL, build_contador, build_resumen, post_json  # noqa: E402
+from mails.panel import PANEL_URL, build_contador, build_resumen, card_ids, post_json  # noqa: E402
 from mails.state import StoredMail  # noqa: E402
 
 # (category, sender, subject, service, minutes ago) -- all fictional
@@ -33,7 +33,9 @@ def demo_payloads(now: datetime) -> dict[str, dict]:
         for i, (category, sender, subject, service, minutes) in enumerate(DEMO_MAILS)
     }
     unread = set(state)
-    return {"mails.resumen": build_resumen(state, unread), "mails.contador": build_contador(state, unread)}
+    # shown as with --classifier claude, so the labels and colors are visible in screenshots
+    return {"mails.resumen": build_resumen(state, card_ids(state, unread, "claude")),
+            "mails.contador": build_contador(state, unread, "claude")}
 
 
 def main() -> int:

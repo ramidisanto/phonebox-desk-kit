@@ -4,6 +4,7 @@ import json
 import logging
 import os
 import re
+import unicodedata
 from dataclasses import asdict, dataclass, replace
 from datetime import datetime, timedelta
 from pathlib import Path
@@ -13,16 +14,20 @@ from mails.models import Classification, Mail
 log = logging.getLogger(__name__)
 
 MAX_AGE_DAYS = 30
-# Deterministic backstop for the classifier: a subject that looks like it carries a login code is treated as an
-# access mail (its subject is never stored or shown). Six digits, not four, so years like 2026 are not codes.
+# A subject that looks like it carries a login code or link is treated as an access mail: its subject is never
+# stored or shown. Without AI (--classifier none) this rule is the only guard, so it errs on hiding: a few ordinary
+# mails ("Confirmá tu turno", "Claude Code") show as "Llegó un acceso de X". Codes are 6-8 digits or 3+3 with a space
+# or dash; four digits alone are left alone so years and invoice numbers still show (a PIN is caught by its word).
 ACCESS_SUBJECT = re.compile(
-    r"(?i)\b(c[oó]digo|code|verificaci[oó]n|verification|one[- ]time|otp|2fa|contrase[nñ]a|password|"
-    r"inicio de sesi[oó]n|sign[- ]in|log[- ]?in)\b|(?<!\d)\d{6}(?!\d)"
+    r"(?i)\b(c[oó]digos?|codes?|verif\w*|one[- ]time|otp|2fa|contrase[nñ]as?|passwords?|claves?|pin|tokens?|"
+    r"inicio de sesi[oó]n|sign[- ]in|log[- ]?in|reset\w*|restablec\w*|confirm\w*|magic link|enlace de acceso|"
+    r"security|seguridad)\b|(?<!\d)\d{6,8}(?!\d)|(?<!\d)\d{3}[ -]\d{3}(?!\d)"
 )
 
 
 def _category(classification: Classification, subject: str) -> str:
-    return "acceso" if ACCESS_SUBJECT.search(subject) else classification.category
+    normalized = unicodedata.normalize("NFC", subject)  # "ó" may arrive as "o" + combining accent
+    return "acceso" if ACCESS_SUBJECT.search(normalized) else classification.category
 
 
 @dataclass(frozen=True)

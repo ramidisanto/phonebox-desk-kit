@@ -2,7 +2,9 @@
 
 from dataclasses import dataclass
 
-CATEGORIES = ("empresa", "oferta", "alerta", "acceso", "linkedin", "facu", "ruido")
+AI_CATEGORIES = ("empresa", "oferta", "alerta", "acceso", "linkedin", "facu", "ruido")  # what `claude` may answer
+CATEGORIES = (*AI_CATEGORIES, "mail")  # mail = unclassified (no-AI mode)
+MODES = ("none", "claude")  # none: no AI, mails stay unclassified; claude: classified with `claude -p`
 NOTIFY_CATEGORIES = ("empresa", "alerta", "acceso")
 
 

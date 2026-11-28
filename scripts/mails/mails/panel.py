@@ -3,10 +3,13 @@
 import json
 import logging
 import re
+import time
 import urllib.error
 import urllib.request
+from collections.abc import Callable
 
 from mails.models import CATEGORIES, NOTIFY_CATEGORIES
+from mails.panel_list import card_ref
 from mails.state import StoredMail
 
 log = logging.getLogger(__name__)
@@ -16,7 +19,7 @@ MAX_RESUMEN_ITEMS = 15
 SAFE_LABEL = re.compile(r"[\w .&'-]{1,40}")
 LABELS = {
     "empresa": "Empresa", "oferta": "Oferta", "alerta": "Alerta", "acceso": "Acceso",
-    "linkedin": "LinkedIn", "facu": "Facu", "ruido": "Ruido",
+    "linkedin": "LinkedIn", "facu": "Facu", "ruido": "Ruido", "mail": "Mail",
 }
 LEVELS = {"empresa": "ok", "alerta": "error", "acceso": "warn"}
 
@@ -62,27 +65,29 @@ def _item(entry: StoredMail) -> dict:
     return item
 
 
-def _important(state: dict[str, StoredMail], unread_ids: set[str]) -> list[tuple[str, StoredMail]]:
-    """Unread non-noise mails, newest arrival first (the order of the panel cards)."""
-    important = [(i, e) for i, e in state.items() if i in unread_ids and e.category != "ruido"]
-    return sorted(important, key=lambda pair: pair[1].received_at or pair[1].seen_at, reverse=True)
+def _arrival(entry: StoredMail) -> str:
+    return entry.received_at or entry.seen_at
 
 
-def resumen_ids(state: dict[str, StoredMail], unread_ids: set[str]) -> list[str]:
-    """Mail ids in the same order as the cards sent in build_resumen (kept on the PC, never sent)."""
-    return [mail_id for mail_id, _ in _important(state, unread_ids)[:MAX_RESUMEN_ITEMS]]
+def card_ids(state: dict[str, StoredMail], unread_ids: set[str], mode: str) -> list[str]:
+    """Ids behind the panel cards, newest arrival first: every unread mail, minus noise when classified by AI."""
+    shown = [i for i, e in state.items() if i in unread_ids and not (mode == "claude" and e.category == "ruido")]
+    return sorted(shown, key=lambda mail_id: _arrival(state[mail_id]), reverse=True)[:MAX_RESUMEN_ITEMS]
 
 
-def build_resumen(state: dict[str, StoredMail], unread_ids: set[str]) -> dict:
-    important = _important(state, unread_ids)
-    return {
-        "value": len(important),
-        "sub": "sin leer" if important else "Nada importante sin leer",
-        "items": [_item(e) for _, e in important[:MAX_RESUMEN_ITEMS]],
-    }
+def build_resumen(state: dict[str, StoredMail], slots: list[str | None], rev: int = 0) -> dict:
+    """Cards for the filled slots; each keeps its slot number (pos) and sends its ref (list revision + pos)."""
+    items = [{**_item(state[mail_id]), "pos": n, "ref": card_ref(rev, n)} for n, mail_id in enumerate(slots, 1)
+             if mail_id is not None and mail_id in state]
+    return {"value": len(items), "sub": "sin leer" if items else "Nada sin leer", "items": items}
 
 
-def build_contador(state: dict[str, StoredMail], unread_ids: set[str]) -> dict:
+def build_contador(state: dict[str, StoredMail], unread_ids: set[str], mode: str) -> dict:
+    if mode == "none":
+        unread = [e for i, e in state.items() if i in unread_ids]
+        access = sum(1 for e in unread if e.category == "acceso")
+        return {"value": len(unread), "items": [{"label": "No leídos", "value": len(unread)},
+                                                {"label": "Accesos", "value": access}]}
     counts = {c: 0 for c in CATEGORIES}
     for mail_id, entry in state.items():
         if mail_id in unread_ids:
@@ -91,7 +96,15 @@ def build_contador(state: dict[str, StoredMail], unread_ids: set[str]) -> dict:
     return {"value": sum(counts.values()), "items": items}
 
 
-def build_notifications(new_entries: dict[str, StoredMail], suggestions: dict[str, str]) -> list[dict]:
+def _plain_notification(entry: StoredMail) -> dict:
+    is_access = entry.category == "acceso"
+    return {"title": "Acceso" if is_access else "Mail nuevo", "text": display_text(entry),
+            "level": "warn" if is_access else "info", "vibrate": True, "page": "mails"}
+
+
+def build_notifications(new_entries: dict[str, StoredMail], suggestions: dict[str, str], mode: str) -> list[dict]:
+    if mode == "none":
+        return [_plain_notification(e) for e in new_entries.values()]
     notes = []
     for mail_id, entry in new_entries.items():
         if entry.category not in NOTIFY_CATEGORIES:
@@ -117,3 +130,24 @@ def post_json(url: str, payload: dict, timeout: float = 5) -> bool:
     except (urllib.error.URLError, TimeoutError, OSError) as exc:
         log.warning("could not reach the panel at %s: %s", url, exc)
         return False
+
+
+def panel_is_up(url: str = PANEL_URL, timeout: float = 3) -> bool:
+    """True when the PhoneBox agent answers (it starts with Windows, a little after the user signs in)."""
+    try:
+        with urllib.request.urlopen(f"{url}/api/push", timeout=timeout) as response:
+            return 200 <= response.status < 300
+    except (urllib.error.URLError, TimeoutError, OSError):
+        return False
+
+
+def wait_for_panel(probe: Callable[[], bool], timeout_sec: float = 300, interval_sec: float = 10,
+                   sleep: Callable[[float], None] = time.sleep) -> bool:
+    """Polls until the agent answers or timeout_sec passes; False means it never answered."""
+    waited = 0.0
+    while not probe():
+        if waited >= timeout_sec:
+            return False
+        sleep(interval_sec)
+        waited += interval_sec
+    return True

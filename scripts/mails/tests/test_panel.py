@@ -1,6 +1,6 @@
 import logging
 
-from mails.panel import build_contador, build_notifications, build_resumen, display_text, post_json, resumen_ids
+from mails.panel import build_contador, build_notifications, build_resumen, card_ids, display_text, post_json
 from mails.state import StoredMail
 
 
@@ -10,7 +10,7 @@ def entry(category, sender="Globant <rrhh@globant.example>", subject="Entrevista
 
 def test_resumen_includes_only_unread_important_mails():
     state = {"a": entry("empresa"), "b": entry("ruido"), "c": entry("alerta")}
-    payload = build_resumen(state, unread_ids={"a", "b"})
+    payload = build_resumen(state, card_ids(state, unread_ids={"a", "b"}, mode="claude"))
     assert payload["value"] == 1
     assert [i["value"] for i in payload["items"]] == ["Empresa"]
 
@@ -18,7 +18,7 @@ def test_resumen_includes_only_unread_important_mails():
 def test_access_mail_never_shows_subject_with_code():
     item = entry("acceso", sender="Google <no-reply@accounts.google.com>", subject="Tu código es 123456", service="Google")
     assert display_text(item) == "Llegó un acceso de Google"
-    payload = build_resumen({"x": item}, unread_ids={"x"})
+    payload = build_resumen({"x": item}, ["x"])
     assert "123456" not in str(payload)
 
 
@@ -29,21 +29,21 @@ def test_access_mail_without_service_uses_sender_name():
 
 def test_contador_counts_unread_mails_per_category():
     state = {"a": entry("empresa"), "b": entry("empresa"), "c": entry("ruido"), "d": entry("facu")}
-    payload = build_contador(state, unread_ids={"a", "b", "c"})
+    payload = build_contador(state, unread_ids={"a", "b", "c"}, mode="claude")
     assert payload["items"] == [{"label": "Empresa", "value": 2}, {"label": "Ruido", "value": 1}]
     assert payload["value"] == 3
 
 
 def test_notifications_only_for_new_mails_in_notify_categories():
     new = {"a": entry("empresa"), "b": entry("oferta"), "c": entry("acceso", service="GitHub", subject="code 1")}
-    notes = build_notifications(new, suggestions={})
+    notes = build_notifications(new, suggestions={}, mode="claude")
     assert [n["title"] for n in notes] == ["Empresa", "Acceso"]
     assert all(n["vibrate"] is True for n in notes)
     assert "code 1" not in str(notes)
 
 
 def test_notification_includes_tracker_suggestion():
-    notes = build_notifications({"a": entry("empresa")}, suggestions={"a": "Globant está en 'applied': ¿pasarla a interview?"})
+    notes = build_notifications({"a": entry("empresa")}, suggestions={"a": "Globant está en 'applied': ¿pasarla a interview?"}, mode="claude")
     assert "¿pasarla a interview?" in notes[0]["text"]
 
 
@@ -84,7 +84,7 @@ def test_resumen_items_carry_sender_subject_category_and_arrival_for_the_cards()
     item = StoredMail("empresa", "Globant", None, "Globant <rrhh@globant.example>", "Entrevista",
                       "2026-11-27T20:00:00+00:00", received_at="2026-11-27T19:00:00+00:00")
     # Act
-    payload = build_resumen({"a": item}, unread_ids={"a"})
+    payload = build_resumen({"a": item}, ["a"])
     # Assert
     card = payload["items"][0]
     assert (card["sender"], card["subject"], card["category"], card["received"]) == (
@@ -96,7 +96,7 @@ def test_resumen_card_for_access_mail_hides_the_real_subject():
     item = entry("acceso", sender="Google <no-reply@accounts.google.com>", subject="Tu código es 123456",
                  service="Google")
     # Act
-    card = build_resumen({"x": item}, unread_ids={"x"})["items"][0]
+    card = build_resumen({"x": item}, ["x"])["items"][0]
     # Assert
     assert (card["sender"], card["subject"]) == ("Google", "Llegó un acceso de Google")
 
@@ -109,6 +109,6 @@ def test_resumen_ids_follow_the_card_order_newest_arrival_first():
     state = {"old": arrived("2026-11-26T10:00:00+00:00"), "new": arrived("2026-11-27T10:00:00+00:00"),
              "read": arrived("2026-11-27T11:00:00+00:00")}
     # Act
-    ids = resumen_ids(state, unread_ids={"old", "new"})
+    ids = card_ids(state, unread_ids={"old", "new"}, mode="claude")
     # Assert
     assert ids == ["new", "old"]

@@ -1,8 +1,11 @@
 """Mail report for the PhoneBox panel.
 
   main.py --auth                 sign in to Gmail in the browser (once)
-  main.py --dry-run --limit 20   classify the newest mails and print them; sends nothing to the panel
-  main.py                        normal run (scheduled every 30 minutes)
+  main.py --dry-run --limit 20   read the newest mails and print them; sends nothing to the panel
+  main.py                        normal run (scheduled every 30 minutes and at sign-in)
+  main.py --classifier claude    also label each new mail with `claude -p` (uses your Claude plan)
+
+Without --classifier (or with "none") no AI is used: mails stay unlabeled and access mails are still hidden.
 """
 
 import argparse
@@ -13,12 +16,14 @@ from datetime import datetime, timezone
 from logging.handlers import RotatingFileHandler
 from pathlib import Path
 
-from mails.classify import ClassificationError, classify, run_claude
+from mails.classify import ClassificationError, classify, run_claude, unclassified
 from mails.gmail_client import AuthRequired, get_service, list_inbox
+from mails.models import MODES
 from mails.panel import (
-    PANEL_URL, build_contador, build_notifications, build_resumen, display_text, post_json, resumen_ids,
+    PANEL_URL, build_contador, build_notifications, build_resumen, card_ids, display_text, panel_is_up, post_json,
+    wait_for_panel,
 )
-from mails.panel_list import save_panel_list
+from mails.panel_list import PanelList, load_panel_list, next_rev, save_panel_list
 from mails.state import backfill_received, load_state, merge, new_mails, prune, save_state
 from mails.tracker import build_suggestions, load_companies
 
@@ -64,28 +69,35 @@ def print_dry_run(state, fetched, suggestions) -> None:
             print(f"{'':>19}→ {suggestions[mail.id]}")
 
 
-def send_to_panel(state, unread_ids, new_entries, suggestions, first_run: bool) -> None:
-    # the card list is replaced only when the panel got the new cards, so a tap never opens a different mail
-    if post_json(f"{PANEL_URL}/api/push/mails.resumen", build_resumen(state, unread_ids)):
-        save_panel_list(PANEL_LIST, resumen_ids(state, unread_ids))
-    post_json(f"{PANEL_URL}/api/push/mails.contador", build_contador(state, unread_ids))
+def send_to_panel(state, unread_ids, new_entries, suggestions, first_run: bool, mode: str) -> None:
+    panel = PanelList(slots=tuple(card_ids(state, unread_ids, mode)), unread=tuple(sorted(unread_ids)), mode=mode,
+                      rev=next_rev(load_panel_list(PANEL_LIST)))
+    # the card list is replaced only when the panel got the new cards; gestures on the old list are refused
+    if post_json(f"{PANEL_URL}/api/push/mails.resumen", build_resumen(state, list(panel.slots), panel.rev)):
+        save_panel_list(PANEL_LIST, panel)
+    post_json(f"{PANEL_URL}/api/push/mails.contador", build_contador(state, unread_ids, mode))
     if first_run:
         log.info("First run: no notifications for mails that were already in the inbox")
         return
-    for note in build_notifications(new_entries, suggestions):
+    for note in build_notifications(new_entries, suggestions, mode):
         post_json(f"{PANEL_URL}/api/notify", note)
 
 
-def run(dry_run: bool, limit: int, allow_browser: bool) -> int:
+def run(dry_run: bool, limit: int, allow_browser: bool, mode: str = "none") -> int:
+    if not dry_run and not allow_browser and not wait_for_panel(panel_is_up):
+        log.warning("The panel agent did not answer; reading the mails anyway")
     now = datetime.now(timezone.utc)
     service = get_service(CREDENTIALS, TOKEN, allow_browser)
     fetched = list_inbox(service, INBOX_DAYS, limit)
     previous = load_state(STATE)
     state = backfill_received(prune(previous, now), fetched)
-    tracker = tracker_path()
+    tracker = tracker_path() if mode == "claude" else None
     apps = load_companies(tracker) if tracker else []
     todo = new_mails(fetched, state)
-    classified = classify(todo, sorted({a.company for a in apps}), run_claude)
+    if mode == "claude":
+        classified = classify(todo, sorted({a.company for a in apps}), run_claude)
+    else:
+        classified = unclassified(todo)
     state = merge(state, todo, classified, now)
     if not dry_run:
         save_state(STATE, state)
@@ -96,8 +108,9 @@ def run(dry_run: bool, limit: int, allow_browser: bool) -> int:
         print_dry_run(state, fetched, suggestions)
         return 0
     unread_ids = {m.id for m in fetched if m.unread}
-    new_entries = {m.id: state[m.id] for m in todo}
-    send_to_panel(state, unread_ids, new_entries, suggestions, first_run=not previous)
+    # without AI every new unread mail is worth a notice; with AI the categories decide (as before)
+    new_entries = {m.id: state[m.id] for m in todo if mode == "claude" or m.unread}
+    send_to_panel(state, unread_ids, new_entries, suggestions, first_run=not previous, mode=mode)
     return 0
 
 
@@ -106,10 +119,12 @@ def main() -> int:
     parser.add_argument("--auth", action="store_true", help="sign in to Gmail in the browser")
     parser.add_argument("--dry-run", action="store_true", help="print the classification; send nothing")
     parser.add_argument("--limit", type=int, default=DEFAULT_LIMIT, help="how many recent mails to read")
+    parser.add_argument("--classifier", choices=MODES, default="none",
+                        help="none: no AI, mails stay unlabeled (default); claude: label them with `claude -p`")
     args = parser.parse_args()
     setup_logging()
     try:
-        return run(args.dry_run, max(1, args.limit), allow_browser=args.auth or args.dry_run)
+        return run(args.dry_run, max(1, args.limit), allow_browser=args.auth or args.dry_run, mode=args.classifier)
     except AuthRequired as exc:
         log.error("%s", exc)
     except ClassificationError as exc:

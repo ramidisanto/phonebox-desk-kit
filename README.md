@@ -46,7 +46,7 @@ deadline) → Study; Claude Code asking for permission → Dev. From 00:30 to 07
 ```
 config/layout.json          the 8 pages, shortcuts, rules, theme and night mode (no personal data)
 scripts/tools/apply_layout.py   applies that layout on top of YOUR PhoneBox config (keeps your tokens and calendars)
-scripts/mails/              Gmail report: read-only Gmail → AI classification → panel cards (tested)
+scripts/mails/              Gmail report: Gmail metadata → panel cards, optional AI labels (tested)
 scripts/widgets/            Custom HTML widgets: tap-to-open mail cards, word clock (es), moon (es), icons
 scripts/audio/              mic mute toggle for the default Windows microphone
 scripts/demo/push_demo.py   made-up mails to try the panel without a Gmail account
@@ -60,8 +60,9 @@ docs/debloat.md             leaving the phone only as a panel (reversible) + kio
 - An Android 7+ phone with USB debugging, and a USB cable. Mine is a Moto G9 Power (Android 11).
 - [PhoneBox](https://github.com/ersinkoc/phonebox) installed (step 1 below) and `adb`.
 - Python 3.11+.
-- For the mail report: a Google account, a Google Cloud project (free) and the
-  [Claude Code CLI](https://docs.claude.com/en/docs/claude-code) (`claude -p` classifies the mails).
+- For the mail report: a Google account and a Google Cloud project (free). Optional: the
+  [Claude Code CLI](https://docs.claude.com/en/docs/claude-code), only if you want AI labels on the mails
+  (`--classifier claude`; it uses your Claude plan).
 
 ## Quick start
 
@@ -73,7 +74,7 @@ docs/debloat.md             leaving the phone only as a panel (reversible) + kio
    cd phonebox-desk-kit
    py -m venv scripts\mails\.venv
    scripts\mails\.venv\Scripts\python -m pip install -r scripts\mails\requirements.txt
-   scripts\mails\.venv\Scripts\python -m pytest        # 72 tests
+   scripts\mails\.venv\Scripts\python -m pytest        # 126 tests
    ```
 3. **Apply the layout** (dry run first: it lists the pages, shortcuts and anything you still have to fill in)
    ```powershell
@@ -99,38 +100,49 @@ want to design your own pages instead.
 
 ## Mail report
 
-`scripts/mails/main.py` runs every 30 minutes (Task Scheduler) and:
+`scripts/mails/main.py` runs every 30 minutes and when you sign in to Windows (Task Scheduler). At sign-in it waits
+up to 5 minutes for the PhoneBox agent to answer before reading the mails. Each run:
 
-1. Reads the inbox metadata of the last 7 days with **read-only** Gmail access (`gmail.readonly`): sender, subject,
-   snippet and unread flag. Never the body. It never deletes, archives, marks as read or replies.
-2. Classifies only the new mails with `claude -p` **with no tools, no MCP servers and no user settings**, sending
-   sender, subject and snippet. E-mails are treated as data; a prompt-injection test mail is classified as noise.
-   The JSON answer is validated against a schema.
-3. Pushes `mails.resumen` (cards) and `mails.contador` (unread per category) to the panel, and a vibrating notification
-   for company replies, alerts and logins.
-4. Login/verification mails only show "Llegó un acceso de <service>": the subject is never stored or shown, and a
-   fixed rule catches codes even if the model misclassifies them.
-5. Tapping a card runs `open_mail.py N` on the PC, which opens mail N in Gmail. The phone only knows positions; the
-   Gmail ids stay in `scripts/mails/data/`.
+1. Reads the inbox metadata of the last 7 days: sender, subject, snippet and unread flag. Never the body.
+2. **No AI by default** (`--classifier none`): mails are shown unlabeled, every new unread mail sends a vibrating
+   notification, and the counter shows "No leídos" / "Accesos". Nothing is sent to any AI service.
+   With `--classifier claude`, only the new mails are labeled (company, offer, alert, login, LinkedIn, university,
+   noise) with `claude -p` **with no tools, no MCP servers and no user settings**, sending sender, subject and
+   snippet. E-mails are treated as data and the JSON answer is validated against a schema. Noise is hidden from the
+   cards and only company replies, alerts and logins vibrate. This uses your Claude plan on every run with new mails.
+3. Pushes `mails.resumen` (cards) and `mails.contador` (counter) to the panel.
+4. Login/verification mails only show "Llegó un acceso de <service>" in both modes: the subject is never stored or
+   shown, and a fixed rule catches codes without any AI.
+5. **Tap a card** and the PC opens that mail in Gmail (`open_mail.py N`); **swipe a card sideways** to dismiss it
+   (`dismiss_mail.py N`). Either way the mail is **marked as read in Gmail** and its card disappears. The phone only
+   knows a card number plus the version of the list it shows; a gesture on a list the PC already replaced is refused
+   ("La lista cambió") instead of reaching a different mail. The Gmail ids stay in `scripts/mails/data/`.
+
+Gmail access is `gmail.modify`, used for one call only: removing the `UNREAD` label (you can mark the mail unread
+again in Gmail). Nothing in this repo archives, deletes, sends or replies to mail.
 
 Setup:
 
 1. In Google Cloud: create a project, enable the Gmail API, configure the OAuth consent screen (add yourself as a test
    user, or publish the app so the token does not expire every 7 days) and create an OAuth client of type
    **Desktop app**. Save its JSON as `secrets\gmail_credentials.json` in the repo folder.
-2. `cd scripts\mails` and run `.venv\Scripts\python main.py --dry-run --limit 20`. The browser opens for read-only
-   consent; then it prints how it would classify your last 20 mails, sending nothing.
-3. Run `.venv\Scripts\python main.py` once, then schedule it:
+2. `cd scripts\mails` and run `.venv\Scripts\python main.py --auth`. The browser opens for consent ("read, compose
+   and send" is how Google words `gmail.modify`; the code only marks mails as read). Then
+   `.venv\Scripts\python main.py --dry-run --limit 20` prints your last 20 mails as the panel would show them,
+   sending nothing. A token made by an older version (read-only) asks for `--auth` again.
+3. Run `.venv\Scripts\python main.py` once, then schedule it (every 30 minutes and at sign-in):
    ```powershell
    $dir = (Resolve-Path scripts\mails).Path
    $action = New-ScheduledTaskAction -Execute "$dir\.venv\Scripts\pythonw.exe" -Argument "main.py" -WorkingDirectory $dir
-   $trigger = New-ScheduledTaskTrigger -Once -At (Get-Date).AddMinutes(1) -RepetitionInterval (New-TimeSpan -Minutes 30)
+   $every30 = New-ScheduledTaskTrigger -Once -At (Get-Date).AddMinutes(1) -RepetitionInterval (New-TimeSpan -Minutes 30)
+   $atSignIn = New-ScheduledTaskTrigger -AtLogOn -User "$env:USERDOMAIN\$env:USERNAME"; $atSignIn.Delay = "PT1M"
    $settings = New-ScheduledTaskSettingsSet -StartWhenAvailable -MultipleInstances IgnoreNew -ExecutionTimeLimit (New-TimeSpan -Minutes 10)
-   Register-ScheduledTask -TaskName "PhoneBox Mails" -Action $action -Trigger $trigger -Settings $settings
+   Register-ScheduledTask -TaskName "PhoneBox Mails" -Action $action -Trigger @($every30, $atSignIn) -Settings $settings
    ```
+   For AI labels use `-Argument "main.py --classifier claude"` (needs the Claude Code CLI signed in).
    Pause it with `Disable-ScheduledTask -TaskName "PhoneBox Mails"`, remove it with `Unregister-ScheduledTask`.
-4. Optional: set `PHONEBOX_JOB_TRACKER` to a CSV with columns `company,role,status`; when a company replies, the
-   notification suggests updating that application's status (the CSV is never edited).
+4. Optional, with `--classifier claude`: set `PHONEBOX_JOB_TRACKER` to a CSV with columns `company,role,status`;
+   when a company replies, the notification suggests updating that application's status (the CSV is never edited).
 
 ## Customize
 
@@ -150,10 +162,11 @@ Setup:
 
 - No secrets in the repo: `secrets/` and `scripts/mails/data/` are git-ignored, and the layout has no tokens,
   calendar links or paths of mine.
-- Gmail access is read-only and metadata-only; the AI classifier runs with no tools; mail text is rendered as text.
+- Gmail access reads metadata only and its one write is marking a mail as read; no AI by default (the optional
+  classifier runs with no tools); mail text is rendered as text.
 - The panel never receives Gmail ids or links; `open_mail.py` only opens `https://mail.google.com/...#all/<hex id>`.
-- Everything stays on your PC and the phone over USB. The only outside calls are Gmail, the Claude CLI and the
-  lyrics lookup (LRCLIB, song title only).
+- Everything stays on your PC and the phone over USB. The only outside calls are Gmail, the Claude CLI (only with
+  `--classifier claude`) and the lyrics lookup (LRCLIB, song title only).
 - The code went through a security review; see the tests in `scripts/mails/tests`.
 
 ## Credits

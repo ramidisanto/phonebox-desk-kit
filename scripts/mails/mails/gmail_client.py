@@ -1,7 +1,12 @@
-"""Read-only Gmail access: lists inbox metadata (sender, subject, snippet, unread). Never reads bodies."""
+"""Gmail access: lists inbox metadata (sender, subject, snippet, unread) and marks a mail as read.
+
+Never reads bodies. The only change it makes in Gmail is removing the UNREAD label (mark_read).
+"""
 
 import html
 import logging
+import os
+import tempfile
 from datetime import datetime, timezone
 from pathlib import Path
 
@@ -15,7 +20,8 @@ from mails.models import Mail
 
 log = logging.getLogger(__name__)
 
-SCOPES = ["https://www.googleapis.com/auth/gmail.readonly"]
+# gmail.modify only to mark mails as read from the panel; nothing here archives, deletes or sends.
+SCOPES = ["https://www.googleapis.com/auth/gmail.modify"]
 PAGE_SIZE = 100
 
 
@@ -26,10 +32,17 @@ class AuthRequired(Exception):
 def get_service(credentials_path: Path, token_path: Path, allow_browser: bool):
     creds = None
     if token_path.exists():
-        creds = Credentials.from_authorized_user_file(str(token_path), SCOPES)
+        # Loaded with the scopes saved in the token (passing SCOPES would overwrite them), so an older read-only
+        # token is noticed here instead of failing later when marking a mail as read.
+        creds = Credentials.from_authorized_user_file(str(token_path))
+        if not creds.has_scopes(SCOPES):
+            log.warning("Gmail token lacks the permission to mark mails as read; sign in again")
+            creds = None
+    changed = False
     if creds and creds.expired and creds.refresh_token:
         try:
             creds.refresh(Request())
+            changed = True
         except RefreshError as exc:
             log.warning("Gmail token could not be refreshed: %s", exc)
             creds = None
@@ -40,9 +53,22 @@ def get_service(credentials_path: Path, token_path: Path, allow_browser: bool):
             raise AuthRequired(f"OAuth client file not found: {credentials_path}")
         flow = InstalledAppFlow.from_client_secrets_file(str(credentials_path), SCOPES)
         creds = flow.run_local_server(port=0)
-    token_path.parent.mkdir(parents=True, exist_ok=True)
-    token_path.write_text(creds.to_json(), encoding="utf-8")
+        changed = True
+    if changed:  # the scheduled run and the panel scripts read this file too: write only a new token, atomically
+        _save_token(token_path, creds.to_json())
     return build("gmail", "v1", credentials=creds, cache_discovery=False)
+
+
+def _save_token(token_path: Path, text: str) -> None:
+    token_path.parent.mkdir(parents=True, exist_ok=True)
+    fd, tmp = tempfile.mkstemp(dir=token_path.parent, prefix=f"{token_path.stem}.", suffix=".tmp")
+    try:
+        with os.fdopen(fd, "w", encoding="utf-8") as handle:
+            handle.write(text)
+        os.replace(tmp, token_path)
+    except BaseException:
+        Path(tmp).unlink(missing_ok=True)
+        raise
 
 
 def received_iso(internal_date: str) -> str:
@@ -86,3 +112,8 @@ def list_inbox(service, days: int, limit: int) -> list[Mail]:
             received_at=received_iso(msg.get("internalDate", "")),
         ))
     return mails
+
+
+def mark_read(service, mail_id: str) -> None:
+    """Removes the UNREAD label from one mail: the only change this project makes in Gmail."""
+    service.users().messages().modify(userId="me", id=mail_id, body={"removeLabelIds": ["UNREAD"]}).execute()

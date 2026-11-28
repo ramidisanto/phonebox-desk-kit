@@ -102,3 +102,24 @@ def test_merge_keeps_subjects_whose_numbers_are_not_codes():
     mail = Mail("y", "LinkedIn <jobs@linkedin.com>", "Programa de Verano 2026-2027 en SMS", "", True)
     result = merge({}, [mail], {"y": Classification("oferta")}, NOW)
     assert (result["y"].category, result["y"].subject) == ("oferta", "Programa de Verano 2026-2027 en SMS")
+
+
+import pytest
+
+from mails.state import ACCESS_SUBJECT
+
+
+@pytest.mark.parametrize("subject", [
+    "123-456 es tu código", "Use 12345678 to continue", "PIN: 4821", "Reset your account", "Confirm your email",
+    "Tu clave temporal", "Magic link for Notion", "Security alert", "Tu token de acceso", "Passwords changed",
+    "Your codes", "Restablecé tu contraseña", "Verificá tu cuenta", "123 456",
+])
+def test_access_rule_catches_login_mails_without_ai(subject):
+    assert ACCESS_SUBJECT.search(subject)
+
+
+@pytest.mark.parametrize("subject", [
+    "Entrevista técnica el jueves", "Resumen de noviembre 2026", "TP 3 - Redes publicado", "Factura 1234",
+])
+def test_access_rule_leaves_ordinary_subjects_alone(subject):
+    assert not ACCESS_SUBJECT.search(subject)

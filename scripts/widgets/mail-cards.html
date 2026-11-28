@@ -8,7 +8,11 @@
           padding: clamp(7px, 1.6vh, 12px) 12px clamp(7px, 1.6vh, 12px) 0; border-radius: 12px;
           background: rgba(255,255,255,0.05); font-size: clamp(12px, 3.4vh, 15px);
           transition: transform .12s, background .12s; }
-  .card:active { transform: scale(0.98); background: rgba(255,255,255,0.12); }
+  .card:active { background: rgba(255,255,255,0.12); }
+  /* Swipe a card sideways to mark the mail as read; vertical moves still scroll the list. */
+  .card { touch-action: pan-y; will-change: transform; }
+  .card.dragging { transition: none; }
+  .card.gone { transform: translateX(110%) !important; opacity: 0; transition: transform .18s, opacity .18s; }
   .bar { grid-row: 1 / 3; align-self: stretch; border-radius: 0 6px 6px 0; }
   .sender { font-size: clamp(16px, 4.6vh, 21px); font-weight: 700; white-space: nowrap; overflow: hidden;
             text-overflow: ellipsis; }
@@ -24,7 +28,7 @@
            background: rgba(0,0,0,0.75); word-break: break-all; padding: 1vh; }
 </style>
 <div id="list"></div>
-<div id="empty" hidden>Nada importante sin leer</div>
+<div id="empty" hidden>Nada sin leer</div>
 <div id="debug">cargando...</div>
 <script>
   window.addEventListener('error', (e) => {
@@ -34,10 +38,17 @@
   });
   const KEY = 'mails.resumen';
   const COLORS = { empresa: '#22c55e', alerta: '#ef4444', acceso: '#f59e0b', oferta: '#60a5fa',
-                   linkedin: '#38bdf8', facu: '#a855f7' };
+                   linkedin: '#38bdf8', facu: '#a855f7', mail: '#9ca3af' };
+  const SWIPE_SHARE = 0.35;  // part of the card width a swipe must travel to dismiss it
+  const TAP_SLOP_PX = 10;    // a finger that moves less than this is a tap
+  const GONE_MS = 180;
+  const TAP_MAX_MS = 500;    // a longer touch (e.g. a finger resting to stop a scroll) is not a tap
+  const CLICK_AFTER_TOUCH_MS = 800;  // the click a browser sends after a touch is ignored: the touch already acted
+  let lastTouchAt = 0;
   const LABELS = { empresa: 'Empresa', alerta: 'Alerta', acceso: 'Acceso', oferta: 'Oferta',
                    linkedin: 'LinkedIn', facu: 'Facu' };
   let items = [];
+  let hiddenSlots = {};  // slots hidden on this screen until the PC sends the next list
 
   // The push payload shape is not documented: accept {key: payload}, {key, ...payload}, (key, payload) or a list.
   // PhoneBox keeps each pushed value as {data: <payload>, at, expiresAt}.
@@ -76,20 +87,90 @@
     return node;
   }
 
+  // Hides a card at once (the PC confirms with the next push) and tells the PC which slot it was.
+  function finish(card, item, index, shortcut) {
+    // once per card, and never for a card a re-render already replaced (its number may be stale)
+    if (card.dataset.done || !card.isConnected) return;
+    card.dataset.done = '1';
+    hiddenSlots[item.pos || index + 1] = true;
+    card.classList.add('gone');
+    setTimeout(function () {
+      card.remove();
+      document.getElementById('empty').hidden = document.querySelectorAll('.card').length > 0;
+    }, GONE_MS);
+    phonebox.run(shortcut, item.ref || item.pos || index + 1);  // ref = list revision + position
+  }
+
+  function attachGestures(card, item, index) {
+    let startX = 0, startY = 0, dx = 0, horizontal = false, moved = false, tracking = false;
+    let startAt = 0, startScroll = 0;
+    const list = document.getElementById('list');
+    function cancel() {
+      tracking = false;
+      card.classList.remove('dragging');
+      card.style.transform = '';
+    }
+    card.addEventListener('touchstart', function (e) {
+      if (e.touches.length > 1) { cancel(); return; }  // two fingers: never a tap or a swipe
+      const t = e.touches[0];
+      startX = t.clientX; startY = t.clientY; dx = 0; horizontal = false; moved = false; tracking = true;
+      startAt = Date.now(); startScroll = list.scrollTop;
+    }, { passive: true });
+    card.addEventListener('touchmove', function (e) {
+      if (!tracking) return;
+      if (e.touches.length > 1) { cancel(); return; }
+      const t = e.touches[0];
+      dx = t.clientX - startX;
+      const dy = t.clientY - startY;
+      if (!moved && (Math.abs(dx) > TAP_SLOP_PX || Math.abs(dy) > TAP_SLOP_PX)) {
+        moved = true;
+        horizontal = Math.abs(dx) > Math.abs(dy);
+        if (horizontal) card.classList.add('dragging');
+      }
+      if (horizontal) {
+        e.preventDefault();
+        card.style.transform = 'translateX(' + dx + 'px)';
+      }
+    }, { passive: false });
+    card.addEventListener('touchend', function (e) {
+      lastTouchAt = Date.now();
+      if (!tracking || e.touches.length > 0) return;
+      tracking = false;
+      card.classList.remove('dragging');
+      e.preventDefault();  // no synthetic click after a touch: the tap is handled here
+      const quick = Date.now() - startAt < TAP_MAX_MS && list.scrollTop === startScroll;
+      if (!moved) { if (quick) finish(card, item, index, 'abrir-mail'); return; }
+      if (horizontal && Math.abs(dx) > card.offsetWidth * SWIPE_SHARE) {
+        card.style.transform = '';
+        finish(card, item, index, 'descartar-mail');
+        return;
+      }
+      card.style.transform = '';
+    });
+    card.addEventListener('touchcancel', cancel);
+    // mouse or anything without touch events: a click still opens the mail
+    card.addEventListener('click', function () {
+      if (Date.now() - lastTouchAt < CLICK_AFTER_TOUCH_MS) return;
+      finish(card, item, index, 'abrir-mail');
+    });
+  }
+
   function render() {
     const list = document.getElementById('list');
     list.replaceChildren();
-    document.getElementById('empty').hidden = items.length > 0;
+    const visible = items.filter(function (item, index) { return !hiddenSlots[item.pos || index + 1]; });
+    document.getElementById('empty').hidden = visible.length > 0;
     items.forEach((item, index) => {
+      if (hiddenSlots[item.pos || index + 1]) return;
       const color = COLORS[item.category] || '#9ca3af';
       const card = el('div', 'card');
       const bar = el('div', 'bar');
       bar.style.background = color;
-      const tag = el('div', 'tag', LABELS[item.category] || item.value || '');
+      const tag = el('div', 'tag', LABELS[item.category] || '');
       tag.style.color = color;
       card.append(bar, el('div', 'sender', item.sender || item.label || ''), el('div', 'ago', ago(item.received)),
                   el('div', 'subject', item.subject || ''), tag);
-      card.addEventListener('click', () => phonebox.run('abrir-mail', index + 1));
+      attachGestures(card, item, index);
       list.append(card);
     });
   }
@@ -104,6 +185,7 @@
     }
     debug.hidden = true;
     items = Array.isArray(payload.items) ? payload.items : [];
+    hiddenSlots = {};
     render();
   }
 

@@ -6,7 +6,7 @@ import subprocess
 from collections.abc import Callable
 from pathlib import Path
 
-from mails.models import CATEGORIES, Classification, Mail
+from mails.models import AI_CATEGORIES, Classification, Mail
 
 Runner = Callable[[str, str], str]
 
@@ -23,7 +23,7 @@ SCHEMA = {
                 "type": "object",
                 "properties": {
                     "id": {"type": "string"},
-                    "category": {"type": "string", "enum": list(CATEGORIES)},
+                    "category": {"type": "string", "enum": list(AI_CATEGORIES)},
                     "company": {"type": ["string", "null"]},
                     "service": {"type": ["string", "null"]},
                 },
@@ -80,7 +80,7 @@ def parse_result(raw: str, ids: list[str]) -> dict[str, Classification]:
         raise ClassificationError(f"classifier output is not the expected JSON: {exc}") from exc
     result: dict[str, Classification] = {}
     for item in items:
-        if not isinstance(item, dict) or item.get("category") not in CATEGORIES:
+        if not isinstance(item, dict) or item.get("category") not in AI_CATEGORIES:
             raise ClassificationError("invalid result item (missing or unknown category)")
         if item.get("id") not in ids:
             raise ClassificationError("unexpected id in result")
@@ -93,6 +93,11 @@ def parse_result(raw: str, ids: list[str]) -> dict[str, Classification]:
     if missing:
         raise ClassificationError(f"classifier skipped ids: {sorted(missing)}")
     return result
+
+
+def unclassified(mails: list[Mail]) -> dict[str, Classification]:
+    """Classification for the no-AI mode: every mail is a plain "mail" (access mails are caught later by a rule)."""
+    return {m.id: Classification("mail") for m in mails}
 
 
 def classify(mails: list[Mail], companies: list[str], runner: Runner) -> dict[str, Classification]:

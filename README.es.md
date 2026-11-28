@@ -60,8 +60,9 @@ docs/debloat.md                 dejar el celular solo como panel (reversible) + 
 - Un Android 7+ con depuración USB y un cable USB.
 - [PhoneBox](https://github.com/ersinkoc/phonebox) instalado (paso 1) y `adb`.
 - Python 3.11+.
-- Para el reporte de mails: una cuenta de Google, un proyecto de Google Cloud (gratis) y
-  [Claude Code](https://docs.claude.com/en/docs/claude-code) (`claude -p` clasifica los mails).
+- Para el reporte de mails: una cuenta de Google y un proyecto de Google Cloud (gratis). Opcional:
+  [Claude Code](https://docs.claude.com/en/docs/claude-code), solo si querés etiquetas con IA en los mails
+  (`--classifier claude`; usa tu plan de Claude).
 
 ## Inicio rápido
 
@@ -73,7 +74,7 @@ docs/debloat.md                 dejar el celular solo como panel (reversible) + 
    cd phonebox-desk-kit
    py -m venv scripts\mails\.venv
    scripts\mails\.venv\Scripts\python -m pip install -r scripts\mails\requirements.txt
-   scripts\mails\.venv\Scripts\python -m pytest        # 72 tests
+   scripts\mails\.venv\Scripts\python -m pytest        # 126 tests
    ```
 3. **Aplicá el diseño** (primero en modo prueba: lista páginas, atajos y lo que te falta completar)
    ```powershell
@@ -99,18 +100,31 @@ preferís diseñar tus propias páginas.
 
 ## Cómo funciona el reporte de mails
 
-Cada 30 minutos lee los metadatos de Gmail **en solo lectura** (remitente, asunto, fragmento, si está leído; nunca el
-cuerpo), clasifica los nuevos con `claude -p` **sin herramientas**, y manda al panel las tarjetas y el contador. Los
-mails de códigos o accesos solo muestran "Llegó un acceso de X": el asunto nunca se guarda ni se muestra, y una regla
-fija los detecta aunque el modelo se equivoque. Al tocar una tarjeta, la PC abre ese mail en Gmail; el celular solo
-conoce posiciones, nunca ids ni links. Nunca borra, archiva, marca como leído ni responde.
+Corre cada 30 minutos y al iniciar sesión en Windows (en ese caso espera hasta 5 minutos a que responda el agente de
+PhoneBox). Lee los metadatos de Gmail (remitente, asunto, fragmento, si está leído; nunca el cuerpo) y manda al panel
+las tarjetas y el contador.
+
+- **Sin IA por defecto** (`--classifier none`): los mails van sin etiqueta, cada mail nuevo sin leer vibra y el
+  contador muestra "No leídos" / "Accesos". No se manda nada a ningún servicio de IA.
+- **Con `--classifier claude`**: etiqueta solo los mails nuevos con `claude -p` **sin herramientas** (empresa, oferta,
+  alerta, acceso, LinkedIn, facu, ruido), esconde el ruido y vibra solo con empresas, alertas y accesos. Usa tu plan
+  de Claude en cada corrida con mails nuevos.
+- En los dos modos, los mails de códigos o accesos solo muestran "Llegó un acceso de X": el asunto nunca se guarda ni
+  se muestra, y una regla fija los detecta sin IA.
+- **Tocá una tarjeta** y la PC abre ese mail en Gmail; **deslizala de costado** para descartarla. En los dos casos el
+  mail queda **marcado como leído en Gmail** y la tarjeta desaparece. El celular solo conoce el número de tarjeta y la
+  versión de la lista; un gesto sobre una lista que la PC ya reemplazó se rechaza ("La lista cambió") en vez de
+  llegar a otro mail.
+- El permiso de Gmail es `gmail.modify` y se usa para una sola cosa: sacar la marca `UNREAD` (lo podés volver a marcar
+  como no leído en Gmail). Nunca borra, archiva, envía ni responde. Un token de una versión anterior (solo lectura)
+  pide `main.py --auth` de nuevo.
 
 ## Adaptarlo
 
 - **Páginas, atajos, reglas y tema**: editá `config/layout.json` y volvé a correr `apply_layout.py`, o usá el editor
   de PhoneBox en http://127.0.0.1:8765.
-- **Categorías de mails**: `CATEGORIES` en `scripts/mails/mails/models.py`, textos en `panel.py` y definiciones en
-  `classify.py`.
+- **Categorías de mails** (modo `claude`): `AI_CATEGORIES` en `scripts/mails/mails/models.py`, textos en `panel.py`
+  y definiciones en `classify.py`.
 - **Widgets HTML**: corren en un iframe aislado y reciben datos con `phonebox.on('push', fn)`; cada valor llega como
   `{data, at, expiresAt}`. Usá `textContent`, nunca `innerHTML`, para lo que viene de afuera.
 
@@ -118,8 +132,9 @@ conoce posiciones, nunca ids ni links. Nunca borra, archiva, marca como leído n
 
 - Sin secretos en el repo: `secrets/` y `scripts/mails/data/` están en `.gitignore`, y el diseño no tiene tokens,
   links de calendario ni rutas mías.
-- Gmail en solo lectura; la IA clasifica sin herramientas; el texto de los mails se muestra como texto.
-- Todo queda en tu PC y en el celular por USB. Lo único que sale: Gmail, la CLI de Claude y la búsqueda de letras
+- De Gmail solo se leen metadatos y la única escritura es marcar como leído; sin IA por defecto (la clasificación
+  opcional corre sin herramientas); el texto de los mails se muestra como texto.
+- Todo queda en tu PC y en el celular por USB. Lo único que sale: Gmail, la CLI de Claude (solo con `--classifier claude`) y la búsqueda de letras
   (LRCLIB, solo el título del tema).
 
 ## Créditos
