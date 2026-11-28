@@ -11,6 +11,8 @@ celular y lo adaptes a tu gusto.
 
 > 🇬🇧 [Read in English](README.md)
 
+<p align="center"><img src="docs/photo-desk.jpg" alt="El celular en su soporte debajo del monitor, mostrando la botonera de atajos" width="520"></p>
+
 ![Inicio](docs/screenshots/1-inicio.png)
 
 | Atajos | Mails | Facu |

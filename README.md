@@ -10,6 +10,8 @@ on your own phone and make it yours.
 
 > 🇪🇸 [Leer en español](README.es.md)
 
+<p align="center"><img src="docs/photo-desk.jpg" alt="The phone on its stand below the monitor, showing the shortcut deck" width="520"></p>
+
 ![Home page](docs/screenshots/1-inicio.png)
 
 | Shortcuts | Mails | Study |
