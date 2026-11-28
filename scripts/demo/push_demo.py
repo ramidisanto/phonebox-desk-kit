@@ -1,11 +1,13 @@
 """Sends made-up mails to the panel, to try the mail widgets (or take screenshots) without a Gmail account.
 
-  python push_demo.py
+  python push_demo.py                      the default look (no AI labels)
+  python push_demo.py --classifier claude  the look with AI labels
 
 The next real run of scripts/mails/main.py replaces them. Demo cards are not tied to real mails, so tapping one
 opens nothing useful.
 """
 
+import argparse
 import sys
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
@@ -26,21 +28,28 @@ DEMO_MAILS = [
 ]
 
 
-def demo_payloads(now: datetime) -> dict[str, dict]:
+def _shown_category(category: str, mode: str) -> str:
+    # without AI every mail is a plain "mail"; access mails are still caught by the local rule
+    return category if mode == "claude" or category == "acceso" else "mail"
+
+
+def demo_payloads(now: datetime, mode: str = "none") -> dict[str, dict]:
     state = {
-        f"demo{i}": StoredMail(category, None, service, sender, subject, now.isoformat(),
+        f"demo{i}": StoredMail(_shown_category(category, mode), None, service, sender, subject, now.isoformat(),
                                received_at=(now - timedelta(minutes=minutes)).isoformat())
         for i, (category, sender, subject, service, minutes) in enumerate(DEMO_MAILS)
     }
     unread = set(state)
-    # shown as with --classifier claude, so the labels and colors are visible in screenshots
-    return {"mails.resumen": build_resumen(state, card_ids(state, unread, "claude")),
-            "mails.contador": build_contador(state, unread, "claude")}
+    return {"mails.resumen": build_resumen(state, card_ids(state, unread, mode)),
+            "mails.contador": build_contador(state, unread, mode)}
 
 
 def main() -> int:
+    parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    parser.add_argument("--classifier", choices=("none", "claude"), default="none", help="which look to show")
+    mode = parser.parse_args().classifier
     sent = [post_json(f"{PANEL_URL}/api/push/{key}", payload)
-            for key, payload in demo_payloads(datetime.now(timezone.utc)).items()]
+            for key, payload in demo_payloads(datetime.now(timezone.utc), mode).items()]
     print("Demo mails sent to the panel." if all(sent) else "The PhoneBox agent did not answer.")
     return 0 if all(sent) else 1
 

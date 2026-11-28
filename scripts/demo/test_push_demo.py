@@ -23,3 +23,17 @@ def test_demo_access_mail_shows_no_code():
 def test_demo_cards_are_newest_first():
     received = [c["received"] for c in demo_payloads(NOW)["mails.resumen"]["items"]]
     assert received == sorted(received, reverse=True)
+
+
+def test_demo_default_look_has_no_ai_labels_except_access():
+    # Arrange / Act
+    payloads = demo_payloads(NOW)
+    # Assert
+    categories = {c["category"] for c in payloads["mails.resumen"]["items"]}
+    assert categories == {"mail", "acceso"}
+    assert [i["label"] for i in payloads["mails.contador"]["items"]] == ["No leídos", "Accesos"]
+
+
+def test_demo_claude_look_keeps_the_labels():
+    payloads = demo_payloads(NOW, mode="claude")
+    assert "empresa" in {c["category"] for c in payloads["mails.resumen"]["items"]}
