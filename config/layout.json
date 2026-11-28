@@ -114,20 +114,12 @@
           "x": 7,
           "y": 0,
           "w": 5,
-          "h": 3,
+          "h": 6,
           "options": {
             "key": "mails.contador",
             "title": "Resumen",
             "style": "list"
           }
-        },
-        {
-          "id": "inbox",
-          "type": "inbox",
-          "x": 7,
-          "y": 3,
-          "w": 5,
-          "h": 3
         },
         {
           "appearance": {
@@ -412,14 +404,14 @@
       "enabled": true,
       "widgets": [
         {
-          "id": "reloj-palabras",
+          "id": "reloj",
           "type": "html",
           "x": 0,
           "y": 0,
           "w": 8,
           "h": 4,
           "options": {
-            "html": "<style>\n  body { display: grid; place-items: center; text-align: center; }\n  /* Midnight theme: lavender tones that match the violet accent (#a78bfa). */\n  .words { font-size: 15vh; font-weight: 300; line-height: 1.12; color: #a5b4fc; }\n  .hour { font-weight: 700; color: #ede9fe; }\n  .date { margin-top: 4vh; font-size: 6vh; color: #818cf8; }\n</style>\n<div>\n  <div class=\"words\"><div id=\"lead\"></div><div class=\"hour\" id=\"hour\"></div><div id=\"rest\"></div></div>\n  <div class=\"date\" id=\"date\"></div>\n</div>\n<script>\n  // The time in words, in Spanish, to the nearest five minutes. ASCII only in this file (PhoneBox Custom HTML).\n  var HOURS = ['doce', 'una', 'dos', 'tres', 'cuatro', 'cinco', 'seis', 'siete', 'ocho', 'nueve', 'diez', 'once'];\n  var PAST = ['en punto', 'y cinco', 'y diez', 'y cuarto', 'y veinte', 'y veinticinco', 'y media'];\n  var TO = ['menos veinticinco', 'menos veinte', 'menos cuarto', 'menos diez', 'menos cinco'];\n\n  function show() {\n    var now = new Date();\n    var steps = Math.round(now.getMinutes() / 5);          // 0..12\n    var hour = now.getHours() + (steps > 6 ? 1 : 0);\n    var h12 = hour % 12;\n    document.getElementById('lead').textContent = h12 === 1 ? 'Es la' : 'Son las';\n    document.getElementById('hour').textContent = HOURS[h12];\n    document.getElementById('rest').textContent = steps === 12 ? 'en punto' : steps > 6 ? TO[steps - 7] : PAST[steps];\n    var date = now.toLocaleDateString('es-AR', { weekday: 'long', day: 'numeric', month: 'long' });\n    document.getElementById('date').textContent = date.charAt(0).toUpperCase() + date.slice(1);\n  }\n  show();\n  setInterval(show, 20000);\n</script>\n",
+            "html": "<style>\n  body { display: grid; place-items: center; text-align: center; }\n  /* Midnight theme: lavender tones that match the violet accent (#a78bfa). */\n  .time { font-size: 40vh; font-weight: 300; line-height: 1; color: #ede9fe; font-variant-numeric: tabular-nums;\n          letter-spacing: -0.02em; }\n  .date { margin-top: 3vh; font-size: 7vh; color: #818cf8; }\n</style>\n<div>\n  <div class=\"time\" id=\"time\"></div>\n  <div class=\"date\" id=\"date\"></div>\n</div>\n<script>\n  // The time in digits (24 h) and the date in Spanish. ASCII only in this file (PhoneBox Custom HTML).\n  var REFRESH_MS = 10000;\n\n  function two(n) {\n    return n < 10 ? '0' + n : String(n);\n  }\n\n  function show() {\n    var now = new Date();\n    document.getElementById('time').textContent = two(now.getHours()) + ':' + two(now.getMinutes());\n    var date = now.toLocaleDateString('es-AR', { weekday: 'long', day: 'numeric', month: 'long' });\n    document.getElementById('date').textContent = date.charAt(0).toUpperCase() + date.slice(1);\n  }\n  show();\n  setInterval(show, REFRESH_MS);\n</script>\n",
             "url": "",
             "transparent": true
           }

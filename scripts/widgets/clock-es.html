@@ -1,0 +1,28 @@
+<style>
+  body { display: grid; place-items: center; text-align: center; }
+  /* Midnight theme: lavender tones that match the violet accent (#a78bfa). */
+  .time { font-size: 40vh; font-weight: 300; line-height: 1; color: #ede9fe; font-variant-numeric: tabular-nums;
+          letter-spacing: -0.02em; }
+  .date { margin-top: 3vh; font-size: 7vh; color: #818cf8; }
+</style>
+<div>
+  <div class="time" id="time"></div>
+  <div class="date" id="date"></div>
+</div>
+<script>
+  // The time in digits (24 h) and the date in Spanish. ASCII only in this file (PhoneBox Custom HTML).
+  var REFRESH_MS = 10000;
+
+  function two(n) {
+    return n < 10 ? '0' + n : String(n);
+  }
+
+  function show() {
+    var now = new Date();
+    document.getElementById('time').textContent = two(now.getHours()) + ':' + two(now.getMinutes());
+    var date = now.toLocaleDateString('es-AR', { weekday: 'long', day: 'numeric', month: 'long' });
+    document.getElementById('date').textContent = date.charAt(0).toUpperCase() + date.slice(1);
+  }
+  show();
+  setInterval(show, REFRESH_MS);
+</script>

@@ -29,14 +29,14 @@ on your own phone and make it yours.
 
 | Page | What it shows |
 |---|---|
-| **Inicio** (Home) | Big clock, weather, Spotify controls, next calendar event and the important unread mails as cards |
+| **Inicio** (Home) | Big clock, weather, Spotify controls, next calendar event and the unread mails as cards |
 | **Atajos** (Shortcuts) | 16 keys that open apps and sites on the PC (Claude, Gmail, GitHub, Spotify, Docker, ...) and a **mic mute** key with an "on air" strip |
-| **Mails** | Gmail classified by AI: company replies, job offers, alerts, logins, LinkedIn, university. **Tap a card to open that mail in Gmail on the PC** |
+| **Mails** | Your unread Gmail as cards and a counter, no AI needed (optional AI labels: company replies, job offers, alerts, logins, LinkedIn, university). **Tap a card to open that mail in Gmail on the PC; swipe it away to mark it read** |
 | **Facu** (Study) | Agenda with Google Calendar + the university's Moodle calendar, "next up", a daily checklist and a button to the campus |
 | **Música** | Now playing, synced lyrics, a spectrum analyzer and the PC volume |
 | **Dev** | Claude Code sessions (approve permissions from the phone), Claude quota, CPU, GitHub, a trackpad and voice dictation into the PC |
 | **PC** | CPU, GPU and RAM rings, disks, a 90-second chart and the heaviest apps, which you can close with a tap |
-| **Noche** (Night) | The time in words in Spanish, the moon phase, battery care and the 7-day forecast |
+| **Noche** (Night) | A large digital clock with the date in Spanish, the moon phase, battery care and the 7-day forecast |
 
 Rules switch pages by themselves: VS Code in front → Dev; a calendar event with "Parcial" or "Entrega" (exam,
 deadline) → Study; Claude Code asking for permission → Dev. From 00:30 to 07:30 the screen dims to a night clock.
@@ -47,7 +47,7 @@ deadline) → Study; Claude Code asking for permission → Dev. From 00:30 to 07
 config/layout.json          the 8 pages, shortcuts, rules, theme and night mode (no personal data)
 scripts/tools/apply_layout.py   applies that layout on top of YOUR PhoneBox config (keeps your tokens and calendars)
 scripts/mails/              Gmail report: Gmail metadata → panel cards, optional AI labels (tested)
-scripts/widgets/            Custom HTML widgets: tap-to-open mail cards, word clock (es), moon (es), icons
+scripts/widgets/            Custom HTML widgets: mail cards (tap to open, swipe to dismiss), clock (es), moon (es), icons
 scripts/audio/              mic mute toggle for the default Windows microphone
 scripts/demo/push_demo.py   made-up mails to try the panel without a Gmail account
 prompts/                    step-by-step prompts for an AI agent, with safety rules

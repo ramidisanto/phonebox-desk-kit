@@ -29,14 +29,14 @@ celular y lo adaptes a tu gusto.
 
 | Página | Qué muestra |
 |---|---|
-| **Inicio** | Reloj grande, clima, control de Spotify, próximo evento y los mails importantes sin leer como tarjetas |
+| **Inicio** | Reloj grande, clima, control de Spotify, próximo evento y los mails sin leer como tarjetas |
 | **Atajos** | 16 botones que abren apps y sitios en la PC (Claude, Gmail, GitHub, Spotify, Docker…) y uno para **silenciar el micrófono**, con una franja "al aire" |
-| **Mails** | Gmail clasificado por IA: respuestas de empresas, ofertas, alertas, accesos, LinkedIn, facu. **Tocás una tarjeta y se abre ese mail en Gmail en la PC** |
+| **Mails** | Tus mails sin leer de Gmail como tarjetas y un contador, sin IA (etiquetas con IA opcionales: empresas, ofertas, alertas, accesos, LinkedIn, facu). **Tocás una tarjeta y se abre ese mail en Gmail en la PC; la deslizás y queda leído** |
 | **Facu** | Agenda con Google Calendar + el calendario de Moodle de la facultad, "próximo", checklist diario y botón al campus |
 | **Música** | El tema que suena, letra sincronizada, espectro y volumen de la PC |
 | **Dev** | Sesiones de Claude Code (aprobar permisos desde el celular), cuota de Claude, CPU, GitHub, trackpad y dictado por voz a la PC |
 | **PC** | Anillos de CPU, GPU y RAM, discos, gráfico de 90 s y las apps que más consumen, que se cierran con un toque |
-| **Noche** | La hora en palabras, la fase de la luna, el cuidado de la batería y el pronóstico de 7 días |
+| **Noche** | Un reloj digital grande con la fecha, la fase de la luna, el cuidado de la batería y el pronóstico de 7 días |
 
 Las reglas cambian de página solas: VS Code adelante → Dev; un evento con "Parcial" o "Entrega" → Facu; Claude Code
 pidiendo permiso → Dev. De 00:30 a 07:30 la pantalla pasa a un reloj nocturno tenue.
@@ -47,7 +47,7 @@ pidiendo permiso → Dev. De 00:30 a 07:30 la pantalla pasa a un reloj nocturno 
 config/layout.json              las 8 páginas, atajos, reglas, tema y modo noche (sin datos personales)
 scripts/tools/apply_layout.py   aplica ese diseño sobre TU config de PhoneBox (conserva tus tokens y calendarios)
 scripts/mails/                  reporte de Gmail: Gmail solo lectura → clasificación con IA → tarjetas (con tests)
-scripts/widgets/                widgets HTML: tarjetas de mails, reloj en palabras, luna, íconos
+scripts/widgets/                widgets HTML: tarjetas de mails (tocar o deslizar), reloj, luna, íconos
 scripts/audio/                  silenciar/activar el micrófono predeterminado de Windows
 scripts/demo/push_demo.py       mails inventados para probar el panel sin cuenta de Gmail
 prompts/                        prompts paso a paso para una IA, con reglas de seguridad
