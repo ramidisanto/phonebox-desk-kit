@@ -10,3 +10,5 @@
 4. Disable nothing until I approve the list. Then go in small groups and check the panel still works after each.
 5. Then turn on PhoneBox's kiosk options: panel as home screen, pin the screen, keep awake while charging.
    Explain how to get out of kiosk mode.
+6. Ask me before turning off automatic updates (`updates.auto`): an update while pinned leaves the phone stuck on
+   an empty Recents screen. See "Turn off automatic updates" in `docs/debloat.md`.

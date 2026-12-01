@@ -61,3 +61,15 @@ adb shell am start -n net.oxog.phonebox.deskpanel/.MainActivity
 ```
 
 Then turn PhoneBox's **pin** off and on again (if it does not pin the first time, repeat once the app has loaded).
+
+### Turn off automatic updates
+
+With `updates.auto` on, the agent installs new phone app versions by itself. Android stops the pinned app to
+install it and pins the vendor's empty Recents screen instead: "No recent items" plus a "to unpin, swipe up and
+hold" toast that never goes away, and the screen ignores touches (`adb logcat` shows a loop of
+`Attempted Lock Task Mode violation`). `adb shell dumpsys activity exit-info net.oxog.phonebox.deskpanel` shows
+the cause as `stop ... due to installPackageLI`.
+
+Set `updates.auto` to `false` in `%APPDATA%\PhoneBox\config.json` (or with `PUT /api/settings`). Note that this
+also stops the PC agent from updating itself. Update by hand from http://127.0.0.1:8765 and then run the restart
+steps above.
